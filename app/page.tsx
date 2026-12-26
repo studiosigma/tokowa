@@ -13,7 +13,6 @@ import {
   Truck,
   Zap,
   ChevronDown,
-  Plus,
 } from 'lucide-react';
 
 const faqs = [
@@ -125,110 +124,36 @@ export default function LandingPage() {
             </div>
           </div>
 
-          {/* Product Workflow Visual (Storefront -> WhatsApp Order) */}
-          <div className="mt-12 sm:mt-16 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-            {/* Left: Simulated Clean Storefront View */}
-            <div className="lg:col-span-7 bg-white rounded-2xl border border-gray-200 shadow-lg overflow-hidden flex flex-col">
-              <div className="bg-gray-50 border-b border-gray-200 px-4 py-2.5 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-gray-300" />
-                  <span className="w-2.5 h-2.5 rounded-full bg-gray-300" />
-                  <span className="w-2.5 h-2.5 rounded-full bg-gray-300" />
-                </div>
-                <div className="bg-white border border-gray-200 rounded-lg px-3 py-1 text-[11px] font-semibold text-gray-500 truncate max-w-xs">
-                  tokowa.id/kedai-dapur-umi
-                </div>
-                <span className="text-[10px] font-extrabold text-primary-700 bg-primary-50 px-2 py-0.5 rounded-full">
-                  Buka
-                </span>
-              </div>
+          {/* Hero Image Showcase (Desktop & Mobile) */}
+          <div className="mt-14 sm:mt-16 w-full max-w-6xl mx-auto px-1 sm:px-4 relative group">
+            <div className="relative rounded-3xl overflow-hidden shadow-[0_24px_60px_-15px_rgba(0,0,0,0.18)] bg-white border border-gray-200">
+              <div className="aspect-[16/10] sm:aspect-video relative">
+                {/* Main Desktop Storefront Preview */}
+                <img
+                  src="/assets/showcase/dashboard.png"
+                  alt="Tampilan Etalase TokoWA di Desktop"
+                  className="w-full h-full object-cover object-top"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-gray-900/30 via-transparent to-transparent pointer-events-none" />
 
-              <div className="p-4 sm:p-6 space-y-4 flex-1 flex flex-col justify-between">
-                <div className="flex items-center justify-between gap-3 pb-3 border-b border-gray-100">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-primary-600 text-white font-black flex items-center justify-center text-sm shrink-0">
-                      DU
-                    </div>
-                    <div>
-                      <p className="font-extrabold text-sm text-gray-900">Kedai Dapur Umi</p>
-                      <p className="text-xs text-gray-500">Sambal rumahan &amp; lauk siap saji • Jakarta</p>
-                    </div>
-                  </div>
-                  <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-orange-50 text-orange-700 text-[11px] font-bold border border-orange-100">
-                    <Zap className="w-3 h-3" /> Promo Hari Ini
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="border border-gray-100 rounded-xl p-3.5 bg-gray-50/60 flex items-center justify-between gap-3">
-                    <div>
-                      <span className="text-[10px] font-bold text-orange-600 bg-orange-50 px-1.5 py-0.5 rounded">Hemat 15%</span>
-                      <p className="font-bold text-sm text-gray-900 mt-1">Sambal Roa Manado 200g</p>
-                      <div className="flex items-baseline gap-1.5 mt-0.5">
-                        <span className="text-sm font-extrabold text-primary-600">Rp 34.000</span>
-                        <span className="text-[11px] text-gray-400 line-through">Rp 40.000</span>
-                      </div>
-                    </div>
-                    <span className="w-8 h-8 rounded-lg bg-primary-600 text-white flex items-center justify-center shrink-0">
-                      <Plus className="w-4 h-4" />
-                    </span>
-                  </div>
-
-                  <div className="border border-gray-100 rounded-xl p-3.5 bg-gray-50/60 flex items-center justify-between gap-3">
-                    <div>
-                      <span className="text-[10px] font-bold text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded">Stok 18 Unit</span>
-                      <p className="font-bold text-sm text-gray-900 mt-1">Rendang Daging 250g</p>
-                      <p className="text-sm font-extrabold text-primary-600 mt-0.5">Rp 55.000</p>
-                    </div>
-                    <span className="w-8 h-8 rounded-lg bg-primary-600 text-white flex items-center justify-center shrink-0">
-                      <Plus className="w-4 h-4" />
-                    </span>
+                {/* Floating Mobile Screens */}
+                <div className="absolute -bottom-8 -right-6 w-[250px] hidden lg:block transform rotate-[-5deg] group-hover:rotate-0 transition-all duration-500 hover:z-20">
+                  <div className="bg-white p-2 rounded-[2.2rem] shadow-2xl border-4 border-gray-900 overflow-hidden aspect-[9/19.5]">
+                    <img
+                      src="/assets/showcase/home.jpg"
+                      alt="Tampilan Etalase TokoWA di HP"
+                      className="w-full h-full object-cover object-top rounded-[1.7rem]"
+                    />
                   </div>
                 </div>
 
-                <div className="bg-primary-600 text-white rounded-xl px-4 py-3 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 text-xs sm:text-sm font-bold">
-                    <ShoppingBag className="w-4 h-4 shrink-0" />
-                    <span>2 item di keranjang • Rp 89.000</span>
-                  </div>
-                  <span className="px-3 py-1 rounded-lg bg-white text-primary-700 font-extrabold text-xs shrink-0">
-                    Checkout WA
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Right: Authentic WhatsApp Result */}
-            <div className="lg:col-span-5 bg-[#EFEAE2] rounded-2xl border border-gray-200 shadow-lg overflow-hidden flex flex-col">
-              <div className="bg-[#075E54] text-white px-4 py-3 flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-full bg-[#25D366] flex items-center justify-center font-black text-xs text-white">
-                    WA
-                  </div>
-                  <div>
-                    <p className="text-xs font-extrabold leading-tight">WhatsApp Admin Toko</p>
-                    <p className="text-[10px] text-emerald-100">Pesanan otomatis terformat</p>
-                  </div>
-                </div>
-                <span className="text-[10px] font-bold bg-white/15 px-2 py-0.5 rounded-full">
-                  Masuk ke HP Anda
-                </span>
-              </div>
-
-              <div className="p-4 sm:p-5 flex-1 flex flex-col justify-center">
-                <div className="bg-[#DCF8C6] border border-[#bfe6a4] rounded-2xl rounded-tr-sm p-4 shadow-sm text-gray-900 space-y-2">
-                  <p className="text-xs font-extrabold">*Pesanan Baru via Website*</p>
-                  <p className="text-[11px] text-gray-500">------------------------------</p>
-                  <div className="text-xs space-y-1 font-medium">
-                    <p>• 1x Sambal Roa Manado 200g — Rp 34.000</p>
-                    <p>• 1x Rendang Daging 250g — Rp 55.000</p>
-                    <p className="text-emerald-800">• Ongkir JNE REG (Jakarta): Rp 11.000</p>
-                  </div>
-                  <p className="text-[11px] text-gray-500">------------------------------</p>
-                  <p className="text-xs font-extrabold">*Total: Rp 100.000*</p>
-                  <p className="text-xs">Mohon infokan rekening/QRIS untuk transfer, terima kasih!</p>
-                  <div className="flex justify-end text-[10px] font-bold text-emerald-800/70">
-                    <span>14:32 ✓✓</span>
+                <div className="absolute bottom-8 left-8 w-[220px] hidden xl:block transform rotate-[5deg] group-hover:rotate-0 transition-all duration-500 hover:z-20">
+                  <div className="bg-white p-2 rounded-[2.2rem] shadow-2xl border-4 border-gray-900 overflow-hidden aspect-[9/19.5]">
+                    <img
+                      src="/assets/showcase/cart.jpg"
+                      alt="Tampilan Keranjang dan Checkout WhatsApp di HP"
+                      className="w-full h-full object-cover object-top rounded-[1.7rem]"
+                    />
                   </div>
                 </div>
               </div>
@@ -274,6 +199,64 @@ export default function LandingPage() {
               <p className="text-sm text-gray-600 leading-relaxed font-medium">{item.desc}</p>
             </div>
           ))}
+        </div>
+      </section>
+
+      {/* Merchant Dashboard Showcase */}
+      <section className="py-12 sm:py-20 px-4 sm:px-6 max-w-6xl mx-auto">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+          <div className="lg:col-span-7 relative group">
+            <div className="relative bg-white rounded-3xl p-2 shadow-[0_20px_50px_-15px_rgba(0,0,0,0.14)] border border-gray-200 overflow-hidden">
+              <img
+                src="/assets/showcase/kelola%20produk.png"
+                alt="Dashboard Kelola Produk TokoWA"
+                className="w-full h-auto rounded-2xl object-cover object-top"
+              />
+            </div>
+
+            {/* Floating Mobile Sidebar */}
+            <div className="absolute -bottom-8 -left-6 w-44 hidden md:block z-20 transform rotate-[-3deg] group-hover:rotate-0 transition-all duration-500">
+              <div className="bg-white p-1.5 rounded-[2rem] shadow-2xl border-4 border-gray-900 overflow-hidden aspect-[9/19.5]">
+                <img
+                  src="/assets/showcase/sidebar.jpg"
+                  alt="Menu Navigasi Dashboard TokoWA di HP"
+                  className="w-full h-full object-cover object-top rounded-[1.5rem]"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="lg:col-span-5">
+            <p className="text-xs font-extrabold uppercase tracking-wider text-primary-600 mb-2">
+              Dashboard Penjual
+            </p>
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight mb-4">
+              Kelola produk dan stok dari HP maupun laptop.
+            </h2>
+            <p className="text-sm sm:text-base text-gray-600 leading-relaxed font-medium mb-6">
+              Semua pengaturan toko disusun sederhana agar pemilik usaha bisa memperbarui katalog kapan saja tanpa perlu keahlian teknis.
+            </p>
+
+            <ul className="space-y-3 mb-7">
+              {[
+                'Tambah produk satuan atau impor daftar barang lewat file Excel',
+                'Ubah stok cepat pakai tombol + / - dan pasang harga flash sale',
+                'Atur status Buka atau Libur serta salin link etalase sekali klik',
+              ].map((item) => (
+                <li key={item} className="flex items-start gap-2.5 text-sm text-gray-700 font-semibold">
+                  <CheckCircle2 className="w-4 h-4 text-primary-600 shrink-0 mt-0.5" />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+
+            <Link
+              href="/login"
+              className="inline-flex items-center gap-2 px-5 py-3 bg-gray-900 hover:bg-gray-800 text-white rounded-xl font-bold text-sm transition-colors"
+            >
+              Masuk ke Dashboard <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
         </div>
       </section>
 
