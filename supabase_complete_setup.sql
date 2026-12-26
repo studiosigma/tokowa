@@ -3,7 +3,7 @@
 -- Aman dijalankan pada project Supabase baru maupun lama (idempotent).
 -- ============================================================
 
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA extensions;
 
 -- 1. Wilayah & Ongkir Dasar (Provinces, Cities, Shipping Rates)
 CREATE TABLE IF NOT EXISTS public.provinces (
@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS public.cities (
 );
 
 CREATE TABLE IF NOT EXISTS public.global_shipping_rates (
-  id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   origin_city_id INTEGER REFERENCES public.cities(id),
   dest_city_id INTEGER REFERENCES public.cities(id),
   courier_name VARCHAR(50),
@@ -69,7 +69,7 @@ ON CONFLICT DO NOTHING;
 
 -- 2. Tabel Admin & Helper Anti-Recursion RLS
 CREATE TABLE IF NOT EXISTS public.admin_users (
-  id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE UNIQUE,
   created_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL
 );
@@ -93,7 +93,7 @@ GRANT EXECUTE ON FUNCTION private.is_admin() TO authenticated;
 
 -- 3. Tabel Inti TokoWA
 CREATE TABLE IF NOT EXISTS public.stores (
-  id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   owner_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
   store_name VARCHAR(150) NOT NULL,
   slug VARCHAR(100) UNIQUE NOT NULL,
@@ -128,7 +128,7 @@ ALTER TABLE public.stores
   ADD COLUMN IF NOT EXISTS origin_city_id INTEGER REFERENCES public.cities(id);
 
 CREATE TABLE IF NOT EXISTS public.products (
-  id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   store_id UUID REFERENCES public.stores(id) ON DELETE CASCADE,
   name VARCHAR(255) NOT NULL,
   description TEXT,
@@ -157,7 +157,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
 );
 
 CREATE TABLE IF NOT EXISTS public.checkout_logs (
-  id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   store_id UUID REFERENCES public.stores(id) ON DELETE CASCADE,
   total_price BIGINT NOT NULL DEFAULT 0,
   items_count INTEGER NOT NULL DEFAULT 0,
@@ -165,7 +165,7 @@ CREATE TABLE IF NOT EXISTS public.checkout_logs (
 );
 
 CREATE TABLE IF NOT EXISTS public.order_items (
-  id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   log_id UUID REFERENCES public.checkout_logs(id) ON DELETE CASCADE,
   product_id UUID REFERENCES public.products(id) ON DELETE CASCADE,
   quantity INTEGER NOT NULL DEFAULT 1,
@@ -174,7 +174,7 @@ CREATE TABLE IF NOT EXISTS public.order_items (
 );
 
 CREATE TABLE IF NOT EXISTS public.promo_codes (
-  id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   store_id UUID REFERENCES public.stores(id) ON DELETE CASCADE,
   code VARCHAR(50) NOT NULL,
   discount_type VARCHAR(20) NOT NULL CHECK (discount_type IN ('percentage', 'fixed')),
@@ -186,7 +186,7 @@ CREATE TABLE IF NOT EXISTS public.promo_codes (
 );
 
 CREATE TABLE IF NOT EXISTS public.testimonials (
-  id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   store_id UUID NOT NULL REFERENCES public.stores(id) ON DELETE CASCADE,
   customer_name VARCHAR(150) NOT NULL,
   content TEXT NOT NULL,
@@ -195,14 +195,14 @@ CREATE TABLE IF NOT EXISTS public.testimonials (
 );
 
 CREATE TABLE IF NOT EXISTS public.announcements (
-  id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   content TEXT NOT NULL,
   is_active BOOLEAN DEFAULT true,
   created_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS public.store_notifications (
-  id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   store_id UUID REFERENCES public.stores(id) ON DELETE CASCADE,
   title VARCHAR(255) NOT NULL,
   message TEXT NOT NULL,
