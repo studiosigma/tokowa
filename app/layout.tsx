@@ -6,7 +6,7 @@ import FeedbackProvider from '../components/FeedbackProvider';
 
 export const metadata: Metadata = {
   title: 'TokoWA — Toko Online WhatsApp Tanpa Komisi',
-  description: 'Buat toko online gratis dan checkout langsung ke WhatsApp. Tanpa potongan komisi. Platform SaaS untuk UMKM Indonesia.',
+  description: 'Buat katalog toko online gratis dan terima pesanan langsung ke WhatsApp. Tanpa potongan komisi untuk UMKM Indonesia.',
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
