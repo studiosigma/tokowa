@@ -83,6 +83,21 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
               isAdmin: isAdminUser,
               store_id: store?.id,
             });
+          } else {
+            const { data: adminRecord } = await supabase
+              .from('admin_users')
+              .select('id')
+              .eq('user_id', authUser.id)
+              .maybeSingle();
+
+            const isAdminUser = !!adminRecord;
+            if (isAdminUser !== Boolean(user.isAdmin)) {
+              login({
+                ...user,
+                isAdmin: isAdminUser,
+                is_setup_complete: Boolean(user.store_id) || isAdminUser,
+              });
+            }
           }
         }
 
