@@ -1,16 +1,93 @@
 "use client";
 
-import { useState, useEffect } from 'react';
-import { QrCode, Download, Share2, Copy, Check, FileText, Tag, Trash2 } from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
+import Link from 'next/link';
+import {
+  QrCode,
+  Download,
+  Copy,
+  Check,
+  FileText,
+  Tag,
+  Trash2,
+  ExternalLink,
+  MessageCircle,
+  Sparkles,
+  Power,
+  Send,
+  Printer,
+  Package,
+} from 'lucide-react';
+import { QRCodeCanvas } from 'qrcode.react';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import { useProductStore } from '../../../store/useProductStore';
 import { useFeedbackStore } from '../../../store/useFeedbackStore';
 import { createClient } from '../../../lib/supabase/client';
 import { getSiteUrl, isMockMode } from '../../../lib/env';
-import { QRCodeCanvas } from 'qrcode.react';
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
+
+interface PromoCodeRecord {
+  id: string;
+  store_id: string;
+  code: string;
+  discount_type: 'percentage' | 'fixed';
+  discount_value: number;
+  min_order_amount: number;
+  is_active: boolean;
+  created_at?: string;
+}
+
+const formatRupiah = (amount: number) =>
+  new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    minimumFractionDigits: 0,
+  }).format(amount || 0);
+
+const drawRoundedRect = (
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number
+) => {
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + width - radius, y);
+  ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+  ctx.lineTo(x + width, y + height - radius);
+  ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+  ctx.lineTo(x + radius, y + height);
+  ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.quadraticCurveTo(x, y, x + radius, y);
+  ctx.closePath();
+};
+
+const wrapCanvasText = (
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number
+): string[] => {
+  const words = text.split(/\s+/);
+  const lines: string[] = [];
+  let current = '';
+
+  for (const word of words) {
+    const candidate = current ? `${current} ${word}` : word;
+    if (ctx.measureText(candidate).width > maxWidth && current) {
+      lines.push(current);
+      current = word;
+    } else {
+      current = candidate;
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+};
 
 export default function MarketingPage() {
   const { user } = useAuthStore();
@@ -18,49 +95,116 @@ export default function MarketingPage() {
   const { products, setProducts } = useProductStore();
   const { showToast, askConfirm } = useFeedbackStore();
   const supabase = createClient();
-  const [mounted, setMounted] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [copiedPromoCode, setCopiedPromoCode] = useState<string | null>(null);
-  const [exporting, setExporting] = useState(false);
 
-  // Promo Management State
-  const [promoCodes, setPromoCodes] = useState<any[]>([]);
+  const [mounted, setMounted] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedPromoCode, setCopiedPromoCode] = useState<string | null>(null);
+  const [copiedCaptionId, setCopiedCaptionId] = useState<string | null>(null);
+  const [activeCaptionTab, setActiveCaptionTab] = useState<'status' | 'broadcast' | 'bio'>('status');
+  const [exportingPdf, setExportingPdf] = useState(false);
+
+  // Promo management state
+  const [promoCodes, setPromoCodes] = useState<PromoCodeRecord[]>([]);
   const [loadingPromos, setLoadingPromos] = useState(true);
   const [newPromoCode, setNewPromoCode] = useState('');
-  const [newPromoType, setNewPromoType] = useState('percentage');
+  const [newPromoType, setNewPromoType] = useState<'percentage' | 'fixed'>('percentage');
   const [newPromoValue, setNewPromoValue] = useState('');
   const [newPromoMin, setNewPromoMin] = useState('');
   const [savingPromo, setSavingPromo] = useState(false);
+  const [togglingPromoId, setTogglingPromoId] = useState<string | null>(null);
 
   useEffect(() => {
     setMounted(true);
+
     const fetchProductsAndPromos = async () => {
       if (!user?.store_id || isMockMode()) {
+        if (isMockMode()) {
+          setPromoCodes([
+            {
+              id: 'mock-promo-1',
+              store_id: 'mock-store',
+              code: 'HEMAT15',
+              discount_type: 'percentage',
+              discount_value: 15,
+              min_order_amount: 50000,
+              is_active: true,
+            },
+          ]);
+        }
         setLoadingPromos(false);
         return;
       }
-      
-      const { data: productsData } = await supabase
-        .from('products')
-        .select('*')
-        .eq('store_id', user.store_id)
-        .eq('is_active', true);
-      if (productsData) setProducts(productsData);
 
-      const { data: promosData } = await supabase
-        .from('promo_codes')
-        .select('*')
-        .eq('store_id', user.store_id)
-        .order('created_at', { ascending: false });
-      if (promosData) setPromoCodes(promosData);
+      const [productsRes, promosRes] = await Promise.all([
+        supabase
+          .from('products')
+          .select('*')
+          .eq('store_id', user.store_id)
+          .eq('is_active', true)
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('promo_codes')
+          .select('*')
+          .eq('store_id', user.store_id)
+          .order('created_at', { ascending: false }),
+      ]);
+
+      if (productsRes.data) setProducts(productsRes.data);
+      if (promosRes.data) setPromoCodes(promosRes.data as PromoCodeRecord[]);
       setLoadingPromos(false);
     };
+
     fetchProductsAndPromos();
   }, [user?.store_id, supabase, setProducts]);
 
+  const storeProducts = useMemo(() => {
+    const list = user?.store_id
+      ? products.filter((p) => p.store_id === user.store_id && p.is_active !== false)
+      : products.filter((p) => p.is_active !== false);
+    return list;
+  }, [products, user?.store_id]);
+
+  const flashSaleCount = useMemo(() => {
+    const now = Date.now();
+    return storeProducts.filter(
+      (p) => p.discount_price && p.discount_until && new Date(p.discount_until).getTime() > now
+    ).length;
+  }, [storeProducts]);
+
+  const activePromos = useMemo(
+    () => promoCodes.filter((p) => p.is_active),
+    [promoCodes]
+  );
+
+  const primaryPromo = activePromos[0] || null;
+
+  const storeUrl = `${getSiteUrl()}/${settings.storeSlug}`;
+
+  const markLinkShared = () => {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('tokowa-shared-link', '1');
+    }
+  };
+
+  const handleCopyStoreUrl = () => {
+    navigator.clipboard.writeText(storeUrl);
+    markLinkShared();
+    setCopiedLink(true);
+    showToast('Link etalase toko disalin! Siap dipasang di bio sosmed atau chat WA.', 'success');
+    setTimeout(() => setCopiedLink(false), 2000);
+  };
+
+  const handleCopyPromo = (code: string) => {
+    navigator.clipboard.writeText(code);
+    setCopiedPromoCode(code);
+    showToast(`Kode promo ${code} disalin!`, 'success');
+    setTimeout(() => setCopiedPromoCode(null), 2000);
+  };
+
   const handleSavePromo = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newPromoCode || !newPromoValue) return;
+    const cleanCode = newPromoCode.toUpperCase().replace(/\s+/g, '');
+    if (!cleanCode || !newPromoValue) return;
 
     const parsedValue = Number(newPromoValue);
     const parsedMin = Number(newPromoMin) || 0;
@@ -81,16 +225,16 @@ export default function MarketingPage() {
     setSavingPromo(true);
     try {
       if (isMockMode()) {
-        const mockPromo = {
+        const mockPromo: PromoCodeRecord = {
           id: `mock-promo-${Date.now()}`,
           store_id: user?.store_id || 'mock-store',
-          code: newPromoCode.toUpperCase().replace(/\s+/g, ''),
+          code: cleanCode,
           discount_type: newPromoType,
           discount_value: parsedValue,
           min_order_amount: parsedMin,
           is_active: true,
         };
-        setPromoCodes([mockPromo, ...promoCodes]);
+        setPromoCodes((prev) => [mockPromo, ...prev]);
         setNewPromoCode('');
         setNewPromoValue('');
         setNewPromoMin('');
@@ -100,79 +244,174 @@ export default function MarketingPage() {
 
       const { data, error } = await supabase
         .from('promo_codes')
-        .insert([{
-          store_id: user!.store_id,
-          code: newPromoCode.toUpperCase().replace(/\s+/g, ''),
-          discount_type: newPromoType,
-          discount_value: parsedValue,
-          min_order_amount: parsedMin,
-          is_active: true
-        }])
+        .insert([
+          {
+            store_id: user!.store_id,
+            code: cleanCode,
+            discount_type: newPromoType,
+            discount_value: parsedValue,
+            min_order_amount: parsedMin,
+            is_active: true,
+          },
+        ])
         .select()
         .single();
-        
+
       if (error) throw error;
-      
-      setPromoCodes([data, ...promoCodes]);
+
+      setPromoCodes((prev) => [data as PromoCodeRecord, ...prev]);
       setNewPromoCode('');
       setNewPromoValue('');
       setNewPromoMin('');
-      showToast('Kode promo berhasil ditambahkan!', 'success');
-    } catch (error: any) {
+      showToast(`Kode promo ${cleanCode} aktif dan siap dipakai pembeli!`, 'success');
+    } catch {
       showToast('Gagal menambah kode promo. Pastikan kode unik dan belum pernah dipakai.', 'error');
     } finally {
       setSavingPromo(false);
     }
   };
 
-  const handleDeletePromo = async (id: string) => {
-    const confirmed = await askConfirm({
-      title: 'Hapus Kode Promo?',
-      message: 'Kode promo ini tidak akan bisa digunakan lagi oleh pembeli.',
-      confirmText: 'Hapus',
-      variant: 'danger',
-    });
-    if (!confirmed) return;
+  const handleTogglePromoActive = async (promo: PromoCodeRecord) => {
+    setTogglingPromoId(promo.id);
+    const nextState = !promo.is_active;
+
     try {
       if (!isMockMode()) {
-        const { error } = await supabase.from('promo_codes').delete().eq('id', id);
+        const { error } = await supabase
+          .from('promo_codes')
+          .update({ is_active: nextState })
+          .eq('id', promo.id);
         if (error) throw error;
       }
-      setPromoCodes(promoCodes.filter(p => p.id !== id));
-      showToast('Kode promo dihapus.', 'info');
-    } catch (error) {
-      showToast('Gagal menghapus promo.', 'error');
+
+      setPromoCodes((prev) =>
+        prev.map((item) => (item.id === promo.id ? { ...item, is_active: nextState } : item))
+      );
+      showToast(
+        `Promo ${promo.code} ${nextState ? 'diaktifkan kembali' : 'dijeda sementara'}.`,
+        'success'
+      );
+    } catch {
+      showToast('Gagal mengubah status promo.', 'error');
+    } finally {
+      setTogglingPromoId(null);
     }
   };
 
-  if (!mounted) return null;
+  const handleDeletePromo = async (promo: PromoCodeRecord) => {
+    const confirmed = await askConfirm({
+      title: `Hapus Kode Promo "${promo.code}"?`,
+      message: 'Kode promo ini tidak akan bisa digunakan lagi oleh pembeli di halaman checkout.',
+      confirmText: 'Hapus Promo',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
 
-  const storeProducts = user?.store_id
-    ? products.filter((p) => p.store_id === user.store_id)
-    : products;
-
-  const storeUrl = `${getSiteUrl()}/${settings.storeSlug}`;
-
-  const handleCopy = () => {
-    navigator.clipboard.writeText(storeUrl);
-    setCopied(true);
-    showToast('Link toko berhasil disalin!', 'success');
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      if (!isMockMode()) {
+        const { error } = await supabase.from('promo_codes').delete().eq('id', promo.id);
+        if (error) throw error;
+      }
+      setPromoCodes((prev) => prev.filter((p) => p.id !== promo.id));
+      showToast(`Kode promo ${promo.code} dihapus.`, 'info');
+    } catch {
+      showToast('Gagal menghapus kode promo.', 'error');
+    }
   };
 
-  const handleCopyPromo = (code: string) => {
-    navigator.clipboard.writeText(code);
-    setCopiedPromoCode(code);
-    showToast(`Kode promo ${code} disalin!`, 'success');
-    setTimeout(() => setCopiedPromoCode(null), 2000);
+  const downloadPlainQR = () => {
+    const qrCanvas = document.getElementById('store-qr') as HTMLCanvasElement | null;
+    if (!qrCanvas) return;
+
+    const exportCanvas = document.createElement('canvas');
+    const ctx = exportCanvas.getContext('2d');
+    exportCanvas.width = 1000;
+    exportCanvas.height = 1000;
+    if (!ctx) return;
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
+    ctx.drawImage(qrCanvas, 70, 70, 860, 860);
+
+    const link = document.createElement('a');
+    link.download = `QR-Polos-${settings.storeSlug}.png`;
+    link.href = exportCanvas.toDataURL('image/png');
+    link.click();
+    showToast('Gambar QR Code polos berhasil diunduh.', 'success');
+  };
+
+  const downloadPrintableQRCard = () => {
+    const qrCanvas = document.getElementById('store-qr') as HTMLCanvasElement | null;
+    if (!qrCanvas) return;
+
+    const cardCanvas = document.createElement('canvas');
+    cardCanvas.width = 1080;
+    cardCanvas.height = 1440;
+    const ctx = cardCanvas.getContext('2d');
+    if (!ctx) return;
+
+    // White card background
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, cardCanvas.width, cardCanvas.height);
+
+    // Top TokoWA brand header
+    ctx.fillStyle = '#16a34a';
+    ctx.fillRect(0, 0, cardCanvas.width, 240);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 54px sans-serif';
+    const titleLines = wrapCanvasText(ctx, settings.storeName || 'TokoWA', 920).slice(0, 2);
+    const startY = titleLines.length > 1 ? 105 : 132;
+    titleLines.forEach((line, idx) => {
+      ctx.fillText(line, cardCanvas.width / 2, startY + idx * 64);
+    });
+
+    // Subheadline
+    ctx.fillStyle = '#111827';
+    ctx.font = 'bold 40px sans-serif';
+    ctx.fillText('Pesan Mudah Tanpa Antre', cardCanvas.width / 2, 345);
+
+    ctx.fillStyle = '#4b5563';
+    ctx.font = '30px sans-serif';
+    ctx.fillText('Scan QR di bawah untuk lihat katalog & order ke WhatsApp', cardCanvas.width / 2, 405);
+
+    // QR frame
+    ctx.strokeStyle = '#dcfce7';
+    ctx.lineWidth = 12;
+    ctx.fillStyle = '#ffffff';
+    drawRoundedRect(ctx, 190, 470, 700, 700, 48);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.drawImage(qrCanvas, 240, 520, 600, 600);
+
+    // Bottom link badge
+    ctx.fillStyle = '#f0fdf4';
+    drawRoundedRect(ctx, 120, 1230, 840, 100, 28);
+    ctx.fill();
+
+    ctx.fillStyle = '#15803d';
+    ctx.font = 'bold 30px sans-serif';
+    const shortUrl = storeUrl.replace(/^https?:\/\//, '');
+    ctx.fillText(shortUrl, cardCanvas.width / 2, 1292);
+
+    ctx.fillStyle = '#9ca3af';
+    ctx.font = '24px sans-serif';
+    ctx.fillText('Katalog Online UMKM • TokoWA', cardCanvas.width / 2, 1388);
+
+    const link = document.createElement('a');
+    link.download = `Kartu-QR-${settings.storeSlug}.png`;
+    link.href = cardCanvas.toDataURL('image/png');
+    link.click();
+    showToast('Kartu QR siap cetak berhasil diunduh!', 'success');
   };
 
   const handleExportPDF = async () => {
-    setExporting(true);
+    setExportingPdf(true);
     try {
       const doc = new jsPDF();
-      
-      // Helper to load image as Base64
+
       const getBase64Image = (url: string): Promise<string> => {
         return new Promise((resolve, reject) => {
           const img = new Image();
@@ -185,371 +424,682 @@ export default function MarketingPage() {
             ctx?.drawImage(img, 0, 0);
             resolve(canvas.toDataURL('image/png'));
           };
-          img.onerror = () => reject('Failed to load image');
+          img.onerror = () => reject(new Error('Failed to load image'));
           img.src = url;
         });
       };
 
-      // Try to load logo
-      let logoBase64 = "";
+      let logoBase64 = '';
       if (settings.logoUrl) {
         try {
           logoBase64 = await getBase64Image(settings.logoUrl);
-        } catch (e) {
-          console.warn("Could not load store logo for PDF", e);
+        } catch {
+          // Ignore image load CORS/network errors and proceed with text header
         }
       }
 
-      // PDF Design
-      const primaryColor: [number, number, number] = [34, 197, 94]; // Primary Green
-      
-      // 1. Header with Logo
+      const primaryColor: [number, number, number] = [22, 163, 74];
+
       if (logoBase64) {
-        doc.addImage(logoBase64, 'PNG', 14, 15, 25, 25);
-        doc.setFontSize(24);
-        doc.setTextColor(33, 33, 33);
+        doc.addImage(logoBase64, 'PNG', 14, 15, 22, 22);
+        doc.setFontSize(20);
+        doc.setTextColor(17, 24, 39);
         doc.setFont('helvetica', 'bold');
-        doc.text(settings.storeName, 45, 25);
+        doc.text(settings.storeName, 42, 24);
       } else {
-        doc.setFontSize(24);
+        doc.setFontSize(22);
         doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
         doc.setFont('helvetica', 'bold');
-        doc.text(settings.storeName, 14, 25);
+        doc.text(settings.storeName, 14, 24);
       }
-      
-      // 2. Clean Description (Wrapped)
-      doc.setFontSize(10);
-      doc.setTextColor(100);
-      doc.setFont('helvetica', 'normal');
-      const desc = settings.storeDescription || 'Katalog Produk Digital - Terima kasih telah berbelanja di toko kami.';
-      const splitDesc = doc.splitTextToSize(desc, logoBase64 ? 140 : 180);
-      let currentY = logoBase64 ? 32 : 32;
-      doc.text(splitDesc, logoBase64 ? 45 : 14, currentY);
-      
-      // Calculate height of splitDesc to prevent overlapping
-      // jsPDF units are in mm by default. Line height is usually around 1.15 * font size in points.
-      // 1 point = 0.352778 mm
-      const lineHeightMm = (10 * 1.2) * 0.352778; 
-      const descHeight = splitDesc.length * lineHeightMm;
-      currentY += descHeight + 2; 
 
-      // 3. Store Link
+      doc.setFontSize(10);
+      doc.setTextColor(107, 114, 128);
+      doc.setFont('helvetica', 'normal');
+      const desc =
+        settings.storeDescription ||
+        'Katalog produk resmi. Pesan praktis langsung terhubung ke WhatsApp kami.';
+      const splitDesc = doc.splitTextToSize(desc, logoBase64 ? 150 : 182);
+      const descX = logoBase64 ? 42 : 14;
+      let currentY = 31;
+      doc.text(splitDesc, descX, currentY);
+
+      const lineHeightMm = 10 * 1.2 * 0.352778;
+      currentY += splitDesc.length * lineHeightMm + 3;
+
       doc.setFontSize(9);
       doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
-      doc.text(`Link Toko: ${storeUrl}`, logoBase64 ? 45 : 14, currentY);
-      
-      currentY += 6;
-      doc.setDrawColor(240);
+      doc.text(`Pesan Online: ${storeUrl}`, descX, currentY);
+
+      if (settings.whatsappNumber) {
+        doc.setTextColor(75, 85, 99);
+        doc.text(`WhatsApp: ${settings.whatsappNumber}`, 14, currentY + 5);
+        currentY += 5;
+      }
+
+      currentY += 5;
+      doc.setDrawColor(229, 231, 235);
       doc.line(14, currentY, 196, currentY);
 
-      // Table
-      const tableData = storeProducts.map((p, index) => [
-        index + 1,
-        p.name,
-        p.category,
-        new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(p.price),
-        p.stock > 0 ? 'Tersedia' : 'Habis'
-      ]);
+      const now = Date.now();
+      const tableData = storeProducts.map((p, index) => {
+        const hasPromo =
+          p.discount_price &&
+          p.discount_until &&
+          new Date(p.discount_until).getTime() > now &&
+          p.discount_price < p.price;
 
-      autoTable(doc, {
-        startY: currentY + 7,
-        head: [['No', 'Nama Produk', 'Kategori', 'Harga', 'Status']],
-        body: tableData,
-        headStyles: { fillColor: primaryColor, textColor: 255, fontStyle: 'bold' },
-        alternateRowStyles: { fillColor: [245, 253, 247] },
-        styles: { fontSize: 9, cellPadding: 4 },
-        margin: { top: 55 },
+        const priceLabel = hasPromo
+          ? `${formatRupiah(Number(p.discount_price))} (Promo, normal ${formatRupiah(p.price)})`
+          : formatRupiah(p.price);
+
+        const stockLabel =
+          p.stock > 0 ? `Tersedia (${p.stock} ${p.unit || 'pcs'})` : 'Stok Habis';
+
+        return [index + 1, p.name, p.category || 'Umum', priceLabel, stockLabel];
       });
 
-      // Footer
-      const pageCount = (doc as any).internal.getNumberOfPages();
+      autoTable(doc, {
+        startY: currentY + 6,
+        head: [['No', 'Nama Produk', 'Kategori', 'Harga', 'Ketersediaan']],
+        body: tableData,
+        headStyles: { fillColor: primaryColor, textColor: 255, fontStyle: 'bold' },
+        alternateRowStyles: { fillColor: [240, 253, 244] },
+        styles: { fontSize: 9, cellPadding: 3.5 },
+        margin: { top: 18, right: 14, left: 14 },
+      });
+
+      const pageCount = (doc as unknown as { internal: { getNumberOfPages: () => number } }).internal.getNumberOfPages();
       for (let i = 1; i <= pageCount; i++) {
         doc.setPage(i);
         doc.setFontSize(8);
-        doc.setTextColor(150);
-        doc.text(`Dicetak via TokoWA - ${new Date().toLocaleDateString('id-ID')}`, 14, 285);
-        doc.text(`Halaman ${i} dari ${pageCount}`, 180, 285);
+        doc.setTextColor(156, 163, 175);
+        doc.text(
+          `Katalog ${settings.storeName} • Dicetak ${new Date().toLocaleDateString('id-ID')}`,
+          14,
+          286
+        );
+        doc.text(`Halaman ${i} / ${pageCount}`, 178, 286);
       }
 
       doc.save(`Katalog-${settings.storeSlug}.pdf`);
-    } catch (error) {
-      console.error('Error generating PDF:', error);
+      showToast('Katalog PDF berhasil diunduh!', 'success');
+    } catch {
       showToast('Gagal membuat PDF. Silakan coba lagi.', 'error');
     } finally {
-      setExporting(false);
+      setExportingPdf(false);
     }
   };
 
-  const downloadQR = () => {
-    const qrCanvas = document.getElementById('store-qr') as HTMLCanvasElement;
-    if (!qrCanvas) return;
-    
-    // Create a larger canvas with white padding for better print quality
-    const exportCanvas = document.createElement('canvas');
-    const ctx = exportCanvas.getContext('2d');
-    exportCanvas.width = 1000;
-    exportCanvas.height = 1000;
-    
-    if (ctx) {
-      ctx.fillStyle = 'white';
-      ctx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
-      ctx.drawImage(qrCanvas, 50, 50, 900, 900);
-      const pngFile = exportCanvas.toDataURL('image/png');
-      const downloadLink = document.createElement('a');
-      downloadLink.download = `QR-${settings.storeSlug}.png`;
-      downloadLink.href = pngFile;
-      downloadLink.click();
-    }
+  const captionTemplates = useMemo(() => {
+    const promoSnippet = primaryPromo
+      ? `\n\nGunakan kode promo *${primaryPromo.code}* untuk dapat diskon ${
+          primaryPromo.discount_type === 'percentage'
+            ? `${primaryPromo.discount_value}%`
+            : formatRupiah(primaryPromo.discount_value)
+        }${primaryPromo.min_order_amount > 0 ? ` (min. belanja ${formatRupiah(primaryPromo.min_order_amount)})` : ''}!`
+      : '';
+
+    return {
+      status: {
+        label: 'Status WA Harian',
+        text: `Halo pelanggan setia *${settings.storeName}*! \n\nHari ini kami buka seperti biasa dengan ${storeProducts.length} pilihan produk siap kirim. Cek harga & estimasi ongkir langsung dari link ini ya:\n${storeUrl}${promoSnippet}\n\nOrder langsung masuk ke WhatsApp kami tanpa perlu install aplikasi.`,
+      },
+      broadcast: {
+        label: 'Broadcast Pembeli',
+        text: `Permisi Kak, mau info katalog terbaru dari *${settings.storeName}* sudah bisa dilihat lengkap dengan foto dan stok real-time di link berikut:\n\n${storeUrl}${promoSnippet}\n\nTinggal pilih barang lalu klik Checkout WA, pesanan langsung kami proses. Terima kasih!`,
+      },
+      bio: {
+        label: 'Bio IG / TikTok',
+        text: `Katalog resmi ${settings.storeName}\nLihat harga & estimasi ongkir langsung via link ini:\n${storeUrl}${
+          primaryPromo ? `\nKode Promo: ${primaryPromo.code}` : ''
+        }`,
+      },
+    };
+  }, [settings.storeName, storeProducts.length, storeUrl, primaryPromo]);
+
+  const activeCaption = captionTemplates[activeCaptionTab];
+
+  const handleCopyCaption = () => {
+    navigator.clipboard.writeText(activeCaption.text);
+    markLinkShared();
+    setCopiedCaptionId(activeCaptionTab);
+    showToast(`Teks "${activeCaption.label}" disalin! Tinggal tempel di WA atau sosmed.`, 'success');
+    setTimeout(() => setCopiedCaptionId(null), 2000);
   };
+
+  if (!mounted) return null;
 
   return (
-    <>
-      <div className="mb-8">
-        <h1 className="text-2xl font-extrabold text-gray-900 tracking-tight">Alat Pemasaran & QR</h1>
-        <p className="text-sm text-gray-500 mt-1">Gunakan alat ini untuk mempromosikan toko Anda secara offline maupun online.</p>
+    <div className="space-y-6 sm:space-y-8">
+      {/* Header matching Dashboard Pages */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-extrabold text-gray-900 tracking-tight">
+              Marketing, QR &amp; Kupon Promo
+            </h1>
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-black bg-primary-50 text-primary-700 border border-primary-100">
+              {activePromos.length} Promo Aktif
+            </span>
+          </div>
+          <p className="text-sm text-gray-500 mt-1 font-medium">
+            Unduh kartu QR kasir, cetak katalog PDF, salin teks promosi WhatsApp, dan kelola kode kupon diskon toko Anda.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleCopyStoreUrl}
+            className="flex items-center gap-1.5 px-4 py-2 bg-gray-900 text-white rounded-xl font-bold text-xs sm:text-sm hover:bg-gray-800 transition-colors shadow-sm whitespace-nowrap"
+          >
+            {copiedLink ? (
+              <Check className="w-4 h-4 text-green-400" />
+            ) : (
+              <Copy className="w-4 h-4" />
+            )}
+            {copiedLink ? 'Link Disalin!' : 'Salin Link Toko'}
+          </button>
+          <Link
+            href={`/${settings.storeSlug}`}
+            target="_blank"
+            className="flex items-center gap-1.5 px-3.5 py-2 bg-white border border-gray-200 text-gray-700 rounded-xl font-bold text-xs sm:text-sm hover:border-primary-300 hover:text-primary-700 transition-colors shadow-sm whitespace-nowrap"
+          >
+            <ExternalLink className="w-4 h-4" />
+            Lihat Toko
+          </Link>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-        {/* QR Code Section */}
-        <div className="bg-white rounded-3xl shadow-sm border border-gray-100 p-6 sm:p-8 flex flex-col items-center text-center">
-          <div className="bg-primary-50 p-4 rounded-2xl mb-6">
-            <QrCode className="w-8 h-8 text-primary-600" />
+      {/* Compact Quick Link & Status Strip */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-gray-100 shadow-sm flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">
+              Link Etalase Anda
+            </p>
+            <p className="text-sm font-extrabold text-primary-700 truncate mt-1">
+              {storeUrl.replace(/^https?:\/\//, '')}
+            </p>
           </div>
-          <h2 className="text-xl font-extrabold text-gray-900 mb-2">QR Code Toko</h2>
-          <p className="text-sm text-gray-500 mb-8 max-w-xs">Cetak QR Code ini dan pajang di toko fisik Anda agar pelanggan bisa langsung memesan lewat WhatsApp.</p>
-          
-          <div className="bg-white p-6 rounded-3xl border-4 border-primary-50 shadow-inner mb-8">
-            <QRCodeCanvas 
+          <button
+            type="button"
+            onClick={handleCopyStoreUrl}
+            className="p-2.5 rounded-xl bg-primary-50 text-primary-600 hover:bg-primary-100 transition-colors shrink-0"
+            title="Salin tautan etalase"
+          >
+            {copiedLink ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+          </button>
+        </div>
+
+        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-gray-100 shadow-sm flex items-center gap-3.5">
+          <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+            <Package className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">
+              Produk di Katalog
+            </p>
+            <p className="text-sm font-extrabold text-gray-900 mt-0.5">
+              {storeProducts.length} Produk Aktif
+              {flashSaleCount > 0 ? ` • ${flashSaleCount} Flash Sale` : ''}
+            </p>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-gray-100 shadow-sm flex items-center gap-3.5">
+          <div className="w-10 h-10 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center shrink-0">
+            <Tag className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">
+              Status Kupon Diskon
+            </p>
+            <p className="text-sm font-extrabold text-gray-900 mt-0.5">
+              {activePromos.length} Aktif{' '}
+              <span className="text-gray-400 font-bold">({promoCodes.length} total dibuat)</span>
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Main 2-Column Toolkit: QR Studio + PDF & WA Captions */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Left: QR Studio */}
+        <div className="lg:col-span-5 bg-white rounded-2xl shadow-sm border border-gray-100 p-6 flex flex-col items-center text-center">
+          <div className="w-12 h-12 rounded-2xl bg-primary-50 text-primary-600 flex items-center justify-center mb-4">
+            <QrCode className="w-6 h-6" />
+          </div>
+          <h2 className="text-lg font-extrabold text-gray-900">QR Code &amp; Kartu Kasir</h2>
+          <p className="text-xs sm:text-sm text-gray-500 font-medium mt-1 mb-6 max-w-xs">
+            Tempel di meja kasir, spanduk, atau sisipkan dalam kemasan agar pembeli mudah repeat order.
+          </p>
+
+          <div className="bg-white p-5 rounded-3xl border-2 border-primary-100 shadow-sm mb-6">
+            <QRCodeCanvas
               id="store-qr"
-              value={storeUrl} 
-              size={200} 
+              value={storeUrl}
+              size={196}
               level="H"
               includeMargin={false}
               imageSettings={{
                 src: '/icons/icon-192.png',
                 x: undefined,
                 y: undefined,
-                height: 48,
-                width: 48,
+                height: 44,
+                width: 44,
                 excavate: true,
               }}
             />
+            <p className="text-[11px] font-extrabold text-gray-500 mt-3 truncate max-w-[196px]">
+              /{settings.storeSlug}
+            </p>
           </div>
 
-          <div className="flex flex-col w-full gap-3">
-            <button 
-              onClick={downloadQR}
-              className="w-full flex items-center justify-center gap-2 bg-primary-600 text-white px-6 py-3.5 rounded-2xl font-bold hover:bg-primary-700 transition shadow-lg shadow-primary-500/20"
+          <div className="w-full space-y-2.5">
+            <button
+              type="button"
+              onClick={downloadPrintableQRCard}
+              className="w-full flex items-center justify-center gap-2 bg-primary-600 text-white px-5 py-3 rounded-xl font-bold text-sm hover:bg-primary-700 transition-colors shadow-sm shadow-primary-600/20"
             >
-              <Download className="w-5 h-5" />
-              Download Gambar QR
+              <Printer className="w-4 h-4" />
+              Download Kartu QR Siap Cetak
             </button>
-            <div className="flex gap-2">
-              <button 
-                onClick={handleCopy}
-                className="flex-1 flex items-center justify-center gap-2 bg-white text-gray-700 px-3 py-3 rounded-2xl border border-gray-200 hover:bg-gray-50 transition shadow-sm font-bold text-xs sm:text-sm whitespace-nowrap"
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={downloadPlainQR}
+                className="flex items-center justify-center gap-1.5 bg-gray-50 border border-gray-200 text-gray-700 px-3 py-2.5 rounded-xl font-bold text-xs hover:bg-gray-100 transition-colors"
               >
-                {copied ? <Check className="w-4 h-4 text-green-500 shrink-0" /> : <Copy className="w-4 h-4 shrink-0" />}
-                {copied ? 'Tersalin!' : 'Salin Link'}
+                <Download className="w-3.5 h-3.5" />
+                QR Polos
               </button>
-              <a 
-                href={`https://wa.me/?text=${encodeURIComponent(`Halo! Yuk cek toko online saya di TokoWA: ${storeUrl}`)}`}
+              <a
+                href={`https://wa.me/?text=${encodeURIComponent(
+                  `Halo! Yuk lihat katalog & pesan langsung lewat WhatsApp di ${settings.storeName}: ${storeUrl}`
+                )}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex-1 flex items-center justify-center gap-2 bg-[#25D366] text-white px-3 py-3 rounded-2xl hover:bg-[#128C7E] transition shadow-md font-bold text-xs sm:text-sm whitespace-nowrap"
+                onClick={markLinkShared}
+                className="flex items-center justify-center gap-1.5 bg-[#25D366] text-white px-3 py-2.5 rounded-xl font-bold text-xs hover:bg-[#16A34A] transition-colors shadow-sm"
               >
-                <svg className="w-4 h-4 fill-white" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>
-                Share ke WA
+                <MessageCircle className="w-3.5 h-3.5" />
+                Bagikan WA
               </a>
             </div>
           </div>
         </div>
 
-        {/* Catalog Export Section */}
-        <div className="space-y-6 sm:space-y-8">
-          <div className="bg-white rounded-3xl shadow-sm border border-gray-100 p-6 sm:p-8">
-            <div className="bg-primary-50 p-4 rounded-2xl mb-6 w-fit">
-              <FileText className="w-8 h-8 text-primary-600" />
-            </div>
-            <h2 className="text-xl font-extrabold text-gray-900 mb-2">Export Katalog PDF</h2>
-            <p className="text-sm text-gray-500 mb-6">Buat dokumen PDF berisi daftar produk, harga, dan link toko Anda. Cocok untuk dibagikan ke grup WhatsApp atau dicetak sebagai menu.</p>
-            
-            <div className="bg-gray-50 rounded-2xl p-4 mb-8 border border-gray-100">
-               <div className="flex items-center justify-between text-xs font-bold text-gray-600 mb-2">
-                 <span>Status Produk</span>
-                 <span className="text-primary-600">{storeProducts.length} Produk Aktif</span>
-               </div>
-               <div className="w-full bg-gray-200 h-1.5 rounded-full overflow-hidden">
-                 <div className="bg-primary-500 h-full" style={{ width: '100%' }}></div>
-               </div>
-            </div>
-
-            <button 
-              onClick={handleExportPDF}
-              disabled={exporting || storeProducts.length === 0}
-              className="w-full flex items-center justify-center gap-2 bg-gray-900 text-white px-6 py-3.5 rounded-2xl font-bold hover:bg-black transition shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {exporting ? (
-                <>
-                  <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-                  Menyiapkan PDF...
-                </>
-              ) : (
-                <>
+        {/* Right: PDF Export + Ready-to-copy WA Captions */}
+        <div className="lg:col-span-7 space-y-6 flex flex-col">
+          {/* PDF Catalog Export */}
+          <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3.5">
+                <div className="w-11 h-11 rounded-xl bg-primary-50 text-primary-600 flex items-center justify-center shrink-0">
                   <FileText className="w-5 h-5" />
-                  Download Katalog PDF
-                </>
-              )}
-            </button>
+                </div>
+                <div>
+                  <h2 className="text-lg font-extrabold text-gray-900">Export Katalog PDF</h2>
+                  <p className="text-xs sm:text-sm text-gray-500 font-medium mt-0.5">
+                    Generate daftar harga otomatis ({storeProducts.length} produk aktif
+                    {flashSaleCount > 0 ? `, termasuk ${flashSaleCount} promo Flash Sale` : ''}) untuk dibagikan ke grup WA atau dicetak.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleExportPDF}
+                disabled={exportingPdf || storeProducts.length === 0}
+                className="shrink-0 inline-flex items-center justify-center gap-2 bg-gray-900 text-white px-5 py-3 rounded-xl font-bold text-xs sm:text-sm hover:bg-black transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+              >
+                {exportingPdf ? (
+                  <>
+                    <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    Menyiapkan PDF...
+                  </>
+                ) : (
+                  <>
+                    <Download className="w-4 h-4" />
+                    Unduh PDF ({storeProducts.length})
+                  </>
+                )}
+              </button>
+            </div>
           </div>
 
-          {/* Social Media Tips Card */}
-          <div className="bg-gradient-to-br from-emerald-700 via-primary-600 to-primary-700 rounded-3xl p-6 sm:p-8 text-white shadow-xl shadow-primary-600/20">
-             <div className="flex items-center gap-3 mb-4">
-                <Share2 className="w-6 h-6 text-emerald-100" />
-                <h3 className="text-lg font-extrabold">Tips Pemasaran TokoWA</h3>
-             </div>
-             <ul className="space-y-3 text-sm font-medium text-emerald-50">
-                <li className="flex gap-2.5">
-                   <div className="w-1.5 h-1.5 bg-white rounded-full mt-2 shrink-0"></div>
-                   Pasang link toko di Bio Instagram, TikTok, dan Profil WhatsApp.
-                </li>
-                <li className="flex gap-2.5">
-                   <div className="w-1.5 h-1.5 bg-white rounded-full mt-2 shrink-0"></div>
-                   Tempel stiker QR Code pada kemasan paket agar pembeli mudah repeat order.
-                </li>
-                <li className="flex gap-2.5">
-                   <div className="w-1.5 h-1.5 bg-white rounded-full mt-2 shrink-0"></div>
-                   Bagikan katalog PDF secara rutin di Status WA dan grup pelanggan.
-                </li>
-             </ul>
+          {/* Dynamic Ready-to-Use Promotional Captions */}
+          <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 flex-1 flex flex-col justify-between">
+            <div>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                    <Sparkles className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-extrabold text-gray-900 leading-tight">
+                      Teks Promosi Siap Pakai
+                    </h2>
+                    <p className="text-xs text-gray-500 font-medium">
+                      Otomatis memuat nama toko, link, dan promo aktif Anda.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex bg-gray-100 rounded-xl p-1 shrink-0 overflow-x-auto">
+                  {(['status', 'broadcast', 'bio'] as const).map((tabKey) => (
+                    <button
+                      key={tabKey}
+                      type="button"
+                      onClick={() => setActiveCaptionTab(tabKey)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all ${
+                        activeCaptionTab === tabKey
+                          ? 'bg-white text-primary-700 shadow-sm'
+                          : 'text-gray-500 hover:text-gray-800'
+                      }`}
+                    >
+                      {captionTemplates[tabKey].label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="bg-gray-50 border border-gray-200 rounded-xl p-4 text-xs sm:text-sm text-gray-700 font-medium whitespace-pre-wrap leading-relaxed min-h-[150px]">
+                {activeCaption.text}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5 mt-4">
+              <button
+                type="button"
+                onClick={handleCopyCaption}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-primary-600 hover:bg-primary-700 text-white rounded-xl font-bold text-xs sm:text-sm transition-colors shadow-sm"
+              >
+                {copiedCaptionId === activeCaptionTab ? (
+                  <Check className="w-4 h-4" />
+                ) : (
+                  <Copy className="w-4 h-4" />
+                )}
+                {copiedCaptionId === activeCaptionTab ? 'Teks Tersalin!' : 'Salin Teks Promosi'}
+              </button>
+
+              <a
+                href={`https://wa.me/?text=${encodeURIComponent(activeCaption.text)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={markLinkShared}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-[#25D366] hover:bg-[#16A34A] text-white rounded-xl font-bold text-xs sm:text-sm transition-colors shadow-sm"
+              >
+                <Send className="w-4 h-4" />
+                Kirim ke WA
+              </a>
+            </div>
           </div>
         </div>
       </div>
 
       {/* Promo Code Management Section */}
-      <div className="mt-8 bg-white rounded-3xl shadow-sm border border-gray-100 p-5 sm:p-8">
-        <div className="flex flex-col lg:flex-row gap-8">
-          <div className="flex-1 space-y-6">
+      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5 sm:p-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          {/* Form Create Promo */}
+          <div className="lg:col-span-6 space-y-5">
             <div>
               <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-orange-50 text-orange-600 font-bold text-[11px] mb-2 border border-orange-100">
-                <Tag className="w-3.5 h-3.5" /> Kupon Diskon
+                <Tag className="w-3.5 h-3.5" /> Kupon Checkout WA
               </div>
-              <h2 className="text-xl font-extrabold text-gray-900 mb-1.5">Manajemen Kode Promo</h2>
-              <p className="text-sm text-gray-500">Buat kode diskon spesial untuk dibagikan ke WhatsApp pembeli agar transaksi makin ramai.</p>
+              <h2 className="text-xl font-extrabold text-gray-900">Buat Kode Promo Baru</h2>
+              <p className="text-sm text-gray-500 font-medium mt-1">
+                Pembeli bisa memasukkan kode kupon ini di keranjang belanja sebelum mengirim pesanan ke WhatsApp.
+              </p>
             </div>
 
-            <form onSubmit={handleSavePromo} className="bg-gray-50 p-6 rounded-2xl border border-gray-100 space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-bold text-gray-400">Contoh cepat:</span>
+              {[
+                { code: 'HEMAT10', type: 'percentage' as const, val: '10', min: '50000' },
+                { code: 'POTONG10RB', type: 'fixed' as const, val: '10000', min: '75000' },
+                { code: 'JUMATBERKAH', type: 'percentage' as const, val: '15', min: '0' },
+              ].map((preset) => (
+                <button
+                  key={preset.code}
+                  type="button"
+                  onClick={() => {
+                    setNewPromoCode(preset.code);
+                    setNewPromoType(preset.type);
+                    setNewPromoValue(preset.val);
+                    setNewPromoMin(preset.min);
+                  }}
+                  className="text-[11px] font-extrabold px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-primary-50 text-gray-600 hover:text-primary-700 transition-colors"
+                >
+                  {preset.code}
+                </button>
+              ))}
+            </div>
+
+            <form
+              onSubmit={handleSavePromo}
+              className="bg-gray-50 p-5 rounded-2xl border border-gray-100 space-y-4"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1.5">Kode Promo</label>
-                  <input 
-                    type="text" 
+                  <label className="block text-xs font-bold text-gray-700 mb-1.5">
+                    Kode Promo
+                  </label>
+                  <input
+                    type="text"
                     required
                     value={newPromoCode}
                     onChange={(e) => setNewPromoCode(e.target.value.toUpperCase())}
-                    placeholder="Misal: HEMAT20" 
-                    className="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-sm font-bold uppercase focus:ring-2 focus:ring-primary-500 outline-none"
+                    placeholder="Misal: HEMAT20"
+                    className="w-full bg-white border border-gray-200 rounded-xl px-3.5 py-2.5 text-sm font-extrabold uppercase text-gray-900 focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1.5">Tipe Diskon</label>
-                  <select 
+                  <label className="block text-xs font-bold text-gray-700 mb-1.5">
+                    Tipe Potongan
+                  </label>
+                  <select
                     value={newPromoType}
-                    onChange={(e) => setNewPromoType(e.target.value)}
-                    className="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-sm font-medium focus:ring-2 focus:ring-primary-500 outline-none"
+                    onChange={(e) =>
+                      setNewPromoType(e.target.value === 'fixed' ? 'fixed' : 'percentage')
+                    }
+                    className="w-full bg-white border border-gray-200 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-gray-900 focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 outline-none"
                   >
                     <option value="percentage">Persentase (%)</option>
                     <option value="fixed">Nominal Rupiah (Rp)</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1.5">Nilai Diskon</label>
-                  <input 
-                    type="number" 
+                  <label className="block text-xs font-bold text-gray-700 mb-1.5">
+                    Nilai Diskon {newPromoType === 'percentage' ? '(%)' : '(Rp)'}
+                  </label>
+                  <input
+                    type="number"
                     required
                     min="1"
                     max={newPromoType === 'percentage' ? 100 : undefined}
                     value={newPromoValue}
                     onChange={(e) => setNewPromoValue(e.target.value)}
-                    placeholder={newPromoType === 'percentage' ? "Cth: 20" : "Cth: 10000"} 
-                    className="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-sm font-medium focus:ring-2 focus:ring-primary-500 outline-none"
+                    placeholder={newPromoType === 'percentage' ? 'Cth: 20' : 'Cth: 10000'}
+                    className="w-full bg-white border border-gray-200 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-gray-900 focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1.5">Minimal Belanja (Opsional)</label>
-                  <input 
-                    type="number" 
+                  <label className="block text-xs font-bold text-gray-700 mb-1.5">
+                    Minimal Belanja (Opsional)
+                  </label>
+                  <input
+                    type="number"
                     min="0"
                     value={newPromoMin}
                     onChange={(e) => setNewPromoMin(e.target.value)}
-                    placeholder="Contoh: 50000" 
-                    className="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-sm font-medium focus:ring-2 focus:ring-primary-500 outline-none"
+                    placeholder="Kosongkan jika bebas"
+                    className="w-full bg-white border border-gray-200 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-gray-900 focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 outline-none"
                   />
                 </div>
               </div>
-              <button 
+
+              {newPromoCode && Number(newPromoValue) > 0 && (
+                <div className="bg-primary-50/70 border border-primary-100 rounded-xl px-3.5 py-2 text-xs font-bold text-primary-800">
+                  Ringkasan: Kupon <span className="font-black">{newPromoCode.replace(/\s+/g, '')}</span>{' '}
+                  beri potongan{' '}
+                  {newPromoType === 'percentage'
+                    ? `${newPromoValue}%`
+                    : formatRupiah(Number(newPromoValue))}
+                  {Number(newPromoMin) > 0
+                    ? ` dengan minimal belanja ${formatRupiah(Number(newPromoMin))}.`
+                    : ' tanpa minimal belanja.'}
+                </div>
+              )}
+
+              <button
                 type="submit"
                 disabled={savingPromo}
-                className="w-full md:w-auto bg-primary-600 hover:bg-primary-700 text-white font-bold text-sm px-8 py-3 rounded-xl transition-colors disabled:opacity-50"
+                className="w-full sm:w-auto bg-primary-600 hover:bg-primary-700 text-white font-bold text-sm px-7 py-2.5 rounded-xl transition-colors shadow-sm shadow-primary-600/20 disabled:opacity-50"
               >
-                {savingPromo ? 'Menyimpan...' : 'Buat Kode Promo'}
+                {savingPromo ? 'Menyimpan...' : 'Simpan & Aktifkan Promo'}
               </button>
             </form>
           </div>
 
-          <div className="flex-1">
-            <h3 className="text-sm font-bold text-gray-900 mb-4">Daftar Promo Aktif</h3>
+          {/* Promo List */}
+          <div className="lg:col-span-6 flex flex-col">
+            <div className="flex items-center justify-between gap-2 mb-4">
+              <h3 className="text-sm font-extrabold text-gray-900">
+                Daftar Kode Promo ({promoCodes.length})
+              </h3>
+              <span className="text-xs font-bold text-gray-400">
+                Klik tombol power untuk jeda promo tanpa menghapus
+              </span>
+            </div>
+
             {loadingPromos ? (
               <div className="animate-pulse space-y-3">
-                <div className="h-16 bg-gray-100 rounded-xl w-full"></div>
-                <div className="h-16 bg-gray-100 rounded-xl w-full"></div>
+                <div className="h-20 bg-gray-100 rounded-2xl w-full" />
+                <div className="h-20 bg-gray-100 rounded-2xl w-full" />
               </div>
             ) : promoCodes.length === 0 ? (
-              <div className="bg-gray-50 border border-gray-100 border-dashed rounded-2xl p-8 text-center text-gray-500 text-sm">
-                Belum ada kode promo yang dibuat.
+              <div className="bg-gray-50 border border-gray-200 border-dashed rounded-2xl p-10 text-center flex-1 flex flex-col items-center justify-center">
+                <Tag className="w-8 h-8 text-gray-300 mb-2" />
+                <p className="text-sm font-bold text-gray-600">Belum ada kode promo</p>
+                <p className="text-xs text-gray-400 font-medium mt-1 max-w-xs">
+                  Buat kode kupon pertama Anda lewat form di samping atau pilih salah satu contoh cepat.
+                </p>
               </div>
             ) : (
-              <div className="space-y-3 max-h-[300px] overflow-y-auto pr-2 custom-scrollbar">
-                {promoCodes.map((promo) => (
-                  <div key={promo.id} className="bg-white border border-gray-200 rounded-xl p-4 flex items-center justify-between shadow-sm hover:border-primary-200 transition-colors">
-                    <div>
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="font-extrabold text-primary-700 bg-primary-50 px-2 py-0.5 rounded-md text-xs">{promo.code}</span>
-                        {!promo.is_active && <span className="text-[10px] text-red-500 font-bold bg-red-50 px-1.5 rounded">Tidak Aktif</span>}
+              <div className="space-y-3 max-h-[380px] overflow-y-auto pr-1">
+                {promoCodes.map((promo) => {
+                  const promoShareText = `Halo! Gunakan kode promo *${promo.code}* saat belanja di *${settings.storeName}* untuk dapat diskon ${
+                    promo.discount_type === 'percentage'
+                      ? `${promo.discount_value}%`
+                      : formatRupiah(promo.discount_value)
+                  }${promo.min_order_amount > 0 ? ` (min. belanja ${formatRupiah(promo.min_order_amount)})` : ''}.\n\nPesan langsung di sini: ${storeUrl}`;
+
+                  return (
+                    <div
+                      key={promo.id}
+                      className={`rounded-2xl p-4 border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                        promo.is_active
+                          ? 'bg-white border-gray-200 shadow-sm hover:border-primary-200'
+                          : 'bg-gray-50 border-gray-200 opacity-75'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2 mb-1">
+                          <span
+                            className={`font-black px-2.5 py-0.5 rounded-lg text-xs ${
+                              promo.is_active
+                                ? 'text-primary-700 bg-primary-50 border border-primary-100'
+                                : 'text-gray-600 bg-gray-200'
+                            }`}
+                          >
+                            {promo.code}
+                          </span>
+                          <span
+                            className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
+                              promo.is_active
+                                ? 'bg-green-100 text-green-700'
+                                : 'bg-gray-200 text-gray-600'
+                            }`}
+                          >
+                            {promo.is_active ? 'Aktif' : 'Dijeda'}
+                          </span>
+                        </div>
+
+                        <p className="text-xs text-gray-600 font-semibold">
+                          Diskon{' '}
+                          <span className="text-gray-900 font-extrabold">
+                            {promo.discount_type === 'percentage'
+                              ? `${promo.discount_value}%`
+                              : formatRupiah(promo.discount_value)}
+                          </span>
+                          {promo.min_order_amount > 0
+                            ? ` • Min. belanja ${formatRupiah(promo.min_order_amount)}`
+                            : ' • Tanpa minimal belanja'}
+                        </p>
                       </div>
-                      <p className="text-xs text-gray-600 font-medium">
-                        Diskon: {promo.discount_type === 'percentage' ? `${promo.discount_value}%` : new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(promo.discount_value)}
-                        {promo.min_order_amount > 0 && ` • Min: Rp${promo.min_order_amount.toLocaleString('id-ID')}`}
-                      </p>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleTogglePromoActive(promo)}
+                          disabled={togglingPromoId === promo.id}
+                          title={promo.is_active ? 'Jeda promo sementara' : 'Aktifkan kembali'}
+                          className={`p-2 rounded-xl border transition-colors ${
+                            promo.is_active
+                              ? 'bg-green-50 border-green-200 text-green-700 hover:bg-green-100'
+                              : 'bg-white border-gray-200 text-gray-400 hover:text-primary-600'
+                          }`}
+                        >
+                          <Power className="w-4 h-4" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleCopyPromo(promo.code)}
+                          aria-label={`Salin kode promo ${promo.code}`}
+                          title="Salin kode promo"
+                          className="p-2 rounded-xl bg-gray-100 text-gray-600 hover:text-primary-600 hover:bg-primary-50 transition-colors"
+                        >
+                          {copiedPromoCode === promo.code ? (
+                            <Check className="w-4 h-4 text-primary-600" />
+                          ) : (
+                            <Copy className="w-4 h-4" />
+                          )}
+                        </button>
+
+                        <a
+                          href={`https://wa.me/?text=${encodeURIComponent(promoShareText)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={markLinkShared}
+                          title="Bagikan promo ke WhatsApp"
+                          className="p-2 rounded-xl bg-[#25D366]/15 text-[#128C7E] hover:bg-[#25D366] hover:text-white transition-colors"
+                        >
+                          <Send className="w-4 h-4" />
+                        </a>
+
+                        <button
+                          type="button"
+                          onClick={() => handleDeletePromo(promo)}
+                          aria-label={`Hapus kode promo ${promo.code}`}
+                          title="Hapus kode promo"
+                          className="p-2 rounded-xl bg-red-50 text-red-500 hover:bg-red-100 transition-colors"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => handleCopyPromo(promo.code)}
-                        aria-label={`Salin kode promo ${promo.code}`}
-                        title="Salin Kode Promo"
-                        className="text-gray-500 hover:text-primary-600 hover:bg-primary-50 p-2 rounded-lg transition-colors"
-                      >
-                        {copiedPromoCode === promo.code ? <Check className="w-4 h-4 text-primary-600" /> : <Copy className="w-4 h-4" />}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeletePromo(promo.id)}
-                        aria-label={`Hapus kode promo ${promo.code}`}
-                        title="Hapus Kode Promo"
-                        className="text-gray-400 hover:text-red-500 hover:bg-red-50 p-2 rounded-lg transition-colors"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
         </div>
       </div>
-    </>
+    </div>
   );
 }
