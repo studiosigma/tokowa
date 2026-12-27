@@ -8,6 +8,7 @@ import { createClient } from '../lib/supabase/client';
 import { isMockMode, normalizeWhatsAppNumber } from '../lib/env';
 import type { PublicStoreSummary } from '../lib/store/getStoreBySlug';
 import { formatSelectedVariantsText } from '../lib/variants';
+import { recordLocalOrder } from '../lib/customerActivity';
 import { X, Plus, Minus, Trash2, MessageCircle, ShoppingCart, Loader2, User, CheckCircle2, ChevronDown, ChevronUp, Tag, Package, UtensilsCrossed, Truck, MessageSquare, Check } from 'lucide-react';
 
 const formatRupiah = (number: number) => {
@@ -364,6 +365,22 @@ export default function CartDrawer({
       } else if (buyerName || buyerAddress) {
         text += `\n\n*Data Pengiriman:*\nNama: ${buyerName || '-'}\nAlamat: ${buyerAddress || '-'}`;
       }
+
+      recordLocalOrder({
+        storeSlug,
+        storeName: initialStore?.store_name || settings.storeName || storeSlug,
+        totalPrice: finalCartTotal,
+        itemsCount: items.reduce((acc, item) => acc + item.quantity, 0),
+        orderMode: isDineIn ? 'dine-in' : 'delivery',
+        tableNumber: isDineIn ? currentTableNumber.trim() : undefined,
+        items: items.map((item) => ({
+          name: item.name,
+          quantity: item.quantity,
+          price: item.price,
+          variantText: formatSelectedVariantsText(item.selectedVariants) || undefined,
+          note: item.note?.trim() || undefined,
+        })),
+      });
 
       const encodedText = encodeURIComponent(text);
       window.open(`https://wa.me/${phoneNumber}?text=${encodedText}`, '_blank');

@@ -22,6 +22,13 @@ export default function Header({
   const { settings } = useSettingsStore();
   const totalItems = useCartStore((state) => state.getTotalItems());
   const toggleDrawer = useCartStore((state) => state.toggleDrawer);
+  const orderModeByStore = useCartStore((state) => state.orderModeByStore);
+  const tableNumberByStore = useCartStore((state) => state.tableNumberByStore);
+  const isDineInMode =
+    mounted &&
+    Boolean(initialStore?.table_ordering_enabled) &&
+    orderModeByStore[storeSlug] === 'dine-in' &&
+    Boolean(tableNumberByStore[storeSlug]);
   const { searchQuery, setSearchQuery } = useSearchStore();
   const supabase = createClient();
 
@@ -127,16 +134,18 @@ export default function Header({
                 </span>
               )}
             </div>
-            <Link 
-              href="/"
-              target="_blank"
-              className="p-1 sm:p-1.5 flex items-center gap-2 border border-primary-200 bg-primary-50 rounded-full hover:bg-primary-100 hover:border-primary-300 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
-            >
-              <div className="bg-primary-500 p-1.5 rounded-full text-white">
-                <Store className="h-4 w-4 sm:h-5 sm:w-5" />
-              </div>
-              <span className="text-xs sm:text-sm font-extrabold text-primary-700 pr-3 hidden sm:block">Buat TokoWA-mu!</span>
-            </Link>
+            {!isDineInMode && (
+              <Link 
+                href="/"
+                target="_blank"
+                className="p-1 sm:p-1.5 flex items-center gap-2 border border-primary-200 bg-primary-50 rounded-full hover:bg-primary-100 hover:border-primary-300 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+              >
+                <div className="bg-primary-500 p-1.5 rounded-full text-white">
+                  <Store className="h-4 w-4 sm:h-5 sm:w-5" />
+                </div>
+                <span className="text-xs sm:text-sm font-extrabold text-primary-700 pr-3 hidden sm:block">Buat TokoWA-mu!</span>
+              </Link>
+            )}
           </div>
         </div>
       </div>

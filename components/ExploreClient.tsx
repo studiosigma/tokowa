@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, useEffect } from 'react';
 import Link from 'next/link';
 import {
   MapPin,
@@ -14,10 +14,24 @@ import {
   UtensilsCrossed,
   X,
   Navigation,
+  Heart,
+  ShoppingBag,
+  Clock,
+  Trash2,
+  LayoutDashboard,
 } from 'lucide-react';
 import { createClient } from '../lib/supabase/client';
 import { isMockMode, STORE_CATEGORIES } from '../lib/env';
 import { useFeedbackStore } from '../store/useFeedbackStore';
+import { useAuthStore } from '../store/useAuthStore';
+import {
+  getVisitedStores,
+  toggleFavoriteStore,
+  getLocalOrders,
+  clearLocalOrders,
+  VisitedStoreRecord,
+  LocalOrderRecord,
+} from '../lib/customerActivity';
 
 export interface ExploreStoreItem {
   id: string;
@@ -58,6 +72,15 @@ function formatDistanceLabel(km: number | null): string {
     return `~${meters} m`;
   }
   return `~${km.toFixed(1)} km`;
+}
+
+function formatRupiah(amount: number): string {
+  return new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(amount || 0);
 }
 
 function StoreExploreCard({ store }: { store: ExploreStoreItem }) {
@@ -145,6 +168,12 @@ export default function ExploreClient({
 }) {
   const supabase = createClient();
   const showToast = useFeedbackStore((state) => state.showToast);
+  const { user } = useAuthStore();
+
+  const [mounted, setMounted] = useState(false);
+  const [activeBuyerTab, setActiveBuyerTab] = useState<'explore' | 'saved' | 'orders'>('explore');
+  const [visitedStores, setVisitedStores] = useState<VisitedStoreRecord[]>([]);
+  const [localOrders, setLocalOrders] = useState<LocalOrderRecord[]>([]);
 
   const [stores, setStores] = useState<ExploreStoreItem[]>(initialStores);
   const [search, setSearch] = useState('');
@@ -154,6 +183,30 @@ export default function ExploreClient({
 
   const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [locating, setLocating] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+    setVisitedStores(getVisitedStores());
+    setLocalOrders(getLocalOrders());
+  }, []);
+
+  const isSellerLoggedIn = mounted && Boolean(user?.id);
+  const sellerHref = !isSellerLoggedIn
+    ? '/login'
+    : user?.isAdmin
+      ? '/admin'
+      : user?.is_setup_complete
+        ? '/dashboard'
+        : '/setup';
+
+  const favoriteStores = useMemo(
+    () => visitedStores.filter((s) => s.isFavorite),
+    [visitedStores]
+  );
+  const recentOnlyStores = useMemo(
+    () => visitedStores.filter((s) => !s.isFavorite),
+    [visitedStores]
+  );
 
   const fetchNearbyWithCoords = useCallback(
     async (lat: number | null, lng: number | null) => {
@@ -281,16 +334,81 @@ export default function ExploreClient({
               Beranda
             </Link>
             <Link
-              href="/login"
-              className="px-4 sm:px-5 py-2.5 bg-primary-600 hover:bg-primary-700 text-white font-bold rounded-xl text-xs sm:text-sm shadow-sm transition-colors"
+              href={sellerHref}
+              className="inline-flex items-center gap-1.5 px-4 sm:px-5 py-2.5 bg-primary-600 hover:bg-primary-700 text-white font-bold rounded-xl text-xs sm:text-sm shadow-sm transition-colors"
             >
-              Daftarkan Toko
+              {isSellerLoggedIn ? <LayoutDashboard className="w-4 h-4" /> : <Store className="w-4 h-4" />}
+              <span>{isSellerLoggedIn ? 'Dashboard Penjual' : 'Masuk / Buka Toko'}</span>
             </Link>
           </div>
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6 sm:space-y-8">
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-9 space-y-6 sm:space-y-8">
+        {/* Buyer Mode Switcher */}
+        <div className="bg-white p-1.5 rounded-2xl border border-gray-200/80 shadow-xs inline-flex flex-wrap gap-1 w-full sm:w-auto">
+          <button
+            type="button"
+            onClick={() => setActiveBuyerTab('explore')}
+            className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+              activeBuyerTab === 'explore'
+                ? 'bg-primary-600 text-white shadow-sm'
+                : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+            }`}
+          >
+            <Compass className="w-4 h-4" />
+            <span>Jelajahi Toko</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveBuyerTab('saved')}
+            className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+              activeBuyerTab === 'saved'
+                ? 'bg-primary-600 text-white shadow-sm'
+                : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+            }`}
+          >
+            <Heart className="w-4 h-4" />
+            <span>Favorit &amp; Riwayat</span>
+            {mounted && visitedStores.length > 0 && (
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
+                  activeBuyerTab === 'saved'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-gray-100 text-gray-700'
+                }`}
+              >
+                {visitedStores.length}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveBuyerTab('orders')}
+            className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+              activeBuyerTab === 'orders'
+                ? 'bg-primary-600 text-white shadow-sm'
+                : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+            }`}
+          >
+            <ShoppingBag className="w-4 h-4" />
+            <span>Pesanan Saya</span>
+            {mounted && localOrders.length > 0 && (
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
+                  activeBuyerTab === 'orders'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-gray-100 text-gray-700'
+                }`}
+              >
+                {localOrders.length}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {activeBuyerTab === 'explore' && (
+          <>
         {/* Hero & Filter Controls */}
         <section className="bg-white rounded-3xl border border-gray-100 shadow-sm p-5 sm:p-8 space-y-5">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -469,6 +587,262 @@ export default function ExploreClient({
                 <StoreExploreCard key={`fallback-${store.id}`} store={store} />
               ))}
             </div>
+          </section>
+        )}
+          </>
+        )}
+
+        {activeBuyerTab === 'saved' && (
+          <section className="space-y-6">
+            {visitedStores.length === 0 ? (
+              <div className="bg-white border border-gray-100 rounded-3xl p-10 text-center space-y-3 shadow-sm">
+                <Heart className="w-10 h-10 text-rose-300 mx-auto" />
+                <h2 className="text-lg font-extrabold text-gray-900">
+                  Belum Ada Toko Favorit atau Terakhir Dilihat
+                </h2>
+                <p className="text-xs sm:text-sm text-gray-500 font-medium max-w-md mx-auto">
+                  Setiap toko yang Anda buka lewat QR meja, link media sosial, atau Explore akan tersimpan otomatis di perangkat ini agar mudah dibuka kembali.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveBuyerTab('explore')}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-primary-600 text-white rounded-xl font-bold text-xs sm:text-sm hover:bg-primary-700 transition-colors"
+                >
+                  <Compass className="w-4 h-4" />
+                  Jelajahi Toko Terdekat
+                </button>
+              </div>
+            ) : (
+              <>
+                {favoriteStores.length > 0 && (
+                  <div className="space-y-3">
+                    <h2 className="text-base sm:text-lg font-extrabold text-gray-900 flex items-center gap-2">
+                      <Heart className="w-4 h-4 text-rose-500 fill-rose-500" />
+                      Toko Favorit Anda ({favoriteStores.length})
+                    </h2>
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                      {favoriteStores.map((item) => (
+                        <div
+                          key={`fav-${item.slug}`}
+                          className="bg-white rounded-2xl border border-rose-100 p-4 shadow-sm flex items-center justify-between gap-3"
+                        >
+                          <Link href={`/${item.slug}`} className="flex items-center gap-3 min-w-0 flex-1 group">
+                            <div className="w-12 h-12 rounded-xl bg-primary-50 border border-primary-100 flex items-center justify-center font-extrabold text-primary-700 shrink-0 overflow-hidden">
+                              {item.logoUrl ? (
+                                <img src={item.logoUrl} alt={item.storeName} className="w-full h-full object-cover" />
+                              ) : (
+                                item.storeName.charAt(0).toUpperCase()
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-extrabold text-sm text-gray-900 truncate group-hover:text-primary-600">
+                                {item.storeName}
+                              </p>
+                              <p className="text-[11px] font-bold text-gray-400 truncate">
+                                {item.storeCategory || 'TokoWA'}
+                              </p>
+                            </div>
+                          </Link>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                toggleFavoriteStore({ slug: item.slug, storeName: item.storeName });
+                                setVisitedStores(getVisitedStores());
+                              }}
+                              title="Hapus dari Favorit"
+                              className="p-2 rounded-xl bg-rose-50 text-rose-500 hover:bg-rose-100 transition-colors"
+                            >
+                              <Heart className="w-4 h-4 fill-rose-500" />
+                            </button>
+                            <Link
+                              href={`/${item.slug}`}
+                              className="px-3 py-2 bg-primary-50 text-primary-700 hover:bg-primary-100 rounded-xl text-xs font-extrabold"
+                            >
+                              Buka
+                            </Link>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {recentOnlyStores.length > 0 && (
+                  <div className="space-y-3">
+                    <h2 className="text-base sm:text-lg font-extrabold text-gray-900 flex items-center gap-2">
+                      <Clock className="w-4 h-4 text-primary-600" />
+                      Terakhir Dikunjungi ({recentOnlyStores.length})
+                    </h2>
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                      {recentOnlyStores.map((item) => (
+                        <div
+                          key={`recent-${item.slug}`}
+                          className="bg-white rounded-2xl border border-gray-100 p-4 shadow-sm flex items-center justify-between gap-3"
+                        >
+                          <Link href={`/${item.slug}`} className="flex items-center gap-3 min-w-0 flex-1 group">
+                            <div className="w-12 h-12 rounded-xl bg-gray-100 border border-gray-200 flex items-center justify-center font-extrabold text-gray-700 shrink-0 overflow-hidden">
+                              {item.logoUrl ? (
+                                <img src={item.logoUrl} alt={item.storeName} className="w-full h-full object-cover" />
+                              ) : (
+                                item.storeName.charAt(0).toUpperCase()
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-extrabold text-sm text-gray-900 truncate group-hover:text-primary-600">
+                                {item.storeName}
+                              </p>
+                              <p className="text-[11px] font-medium text-gray-400 truncate">
+                                {item.storeCategory || 'TokoWA'} • {new Date(item.visitedAt).toLocaleDateString('id-ID')}
+                              </p>
+                            </div>
+                          </Link>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                toggleFavoriteStore({ slug: item.slug, storeName: item.storeName });
+                                setVisitedStores(getVisitedStores());
+                              }}
+                              title="Simpan ke Favorit"
+                              className="p-2 rounded-xl bg-gray-50 text-gray-400 hover:bg-rose-50 hover:text-rose-500 transition-colors"
+                            >
+                              <Heart className="w-4 h-4" />
+                            </button>
+                            <Link
+                              href={`/${item.slug}`}
+                              className="px-3 py-2 bg-gray-100 text-gray-700 hover:bg-primary-50 hover:text-primary-700 rounded-xl text-xs font-extrabold"
+                            >
+                              Buka
+                            </Link>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        )}
+
+        {activeBuyerTab === 'orders' && (
+          <section className="space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base sm:text-lg font-extrabold text-gray-900">
+                  Riwayat Pesanan Saya ({localOrders.length})
+                </h2>
+                <p className="text-xs text-gray-500 font-medium">
+                  Tersimpan otomatis di perangkat ini setiap kali Anda mengirim pesanan ke WhatsApp.
+                </p>
+              </div>
+              {localOrders.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearLocalOrders();
+                    setLocalOrders([]);
+                    showToast('Riwayat pesanan lokal dibersihkan.', 'info');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-red-600 bg-red-50 hover:bg-red-100 transition-colors"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Bersihkan
+                </button>
+              )}
+            </div>
+
+            {localOrders.length === 0 ? (
+              <div className="bg-white border border-gray-100 rounded-3xl p-10 text-center space-y-3 shadow-sm">
+                <ShoppingBag className="w-10 h-10 text-gray-300 mx-auto" />
+                <h3 className="text-lg font-extrabold text-gray-900">
+                  Belum Ada Riwayat Pesanan di Perangkat Ini
+                </h3>
+                <p className="text-xs sm:text-sm text-gray-500 font-medium max-w-md mx-auto">
+                  Setelah Anda memilih menu dan menekan tombol checkout WhatsApp, ringkasan transaksi akan muncul di sini agar mudah dipesan ulang.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveBuyerTab('explore')}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-primary-600 text-white rounded-xl font-bold text-xs sm:text-sm hover:bg-primary-700 transition-colors"
+                >
+                  <Compass className="w-4 h-4" />
+                  Mulai Belanja Sekarang
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {localOrders.map((order) => (
+                  <div
+                    key={order.id}
+                    className="bg-white rounded-2xl border border-gray-100 p-5 shadow-sm flex flex-col justify-between gap-4"
+                  >
+                    <div className="space-y-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <Link
+                            href={`/${order.storeSlug}`}
+                            className="font-extrabold text-base text-gray-900 hover:text-primary-600 truncate block"
+                          >
+                            {order.storeName}
+                          </Link>
+                          <p className="text-[11px] font-medium text-gray-400 mt-0.5">
+                            {new Date(order.createdAt).toLocaleString('id-ID', {
+                              dateStyle: 'medium',
+                              timeStyle: 'short',
+                            })}
+                          </p>
+                        </div>
+                        <span
+                          className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider shrink-0 ${
+                            order.orderMode === 'dine-in'
+                              ? 'bg-primary-50 text-primary-700 border border-primary-200'
+                              : 'bg-gray-100 text-gray-600'
+                          }`}
+                        >
+                          {order.orderMode === 'dine-in'
+                            ? `Meja ${order.tableNumber || '-'}`
+                            : 'Kirim / Ambil'}
+                        </span>
+                      </div>
+
+                      <div className="space-y-1.5 bg-gray-50 rounded-xl p-3 border border-gray-100">
+                        {order.items.map((item, idx) => (
+                          <div key={idx} className="text-xs text-gray-700">
+                            <div className="flex justify-between gap-2 font-bold">
+                              <span>
+                                {item.quantity}x {item.name}
+                                {item.variantText ? ` (${item.variantText})` : ''}
+                              </span>
+                              <span className="shrink-0">{formatRupiah(item.price * item.quantity)}</span>
+                            </div>
+                            {item.note && (
+                              <p className="text-[11px] text-amber-700 font-medium mt-0.5">
+                                Catatan: {item.note}
+                              </p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="pt-3 border-t border-gray-100 flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Total</p>
+                        <p className="text-sm font-black text-primary-600">{formatRupiah(order.totalPrice)}</p>
+                      </div>
+                      <Link
+                        href={`/${order.storeSlug}`}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-xl text-xs font-extrabold transition-colors"
+                      >
+                        Pesan Lagi <ArrowRight className="w-3.5 h-3.5" />
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
         )}
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from 'react';
-import { Plus, Minus, Image as ImageIcon, Flame, Store as StoreIcon, X, Check, LayoutDashboard, ArrowUpDown, RotateCcw, UtensilsCrossed, Layers, MessageSquare, Clock, CheckCircle2 } from 'lucide-react';
+import { Plus, Minus, Image as ImageIcon, Flame, Store as StoreIcon, X, Check, LayoutDashboard, ArrowUpDown, RotateCcw, UtensilsCrossed, Layers, MessageSquare, Clock, CheckCircle2, Heart } from 'lucide-react';
 import Countdown from 'react-countdown';
 import Link from 'next/link';
 import { useCartStore, getCartItemKey } from '../store/useCartStore';
@@ -16,6 +16,7 @@ import {
   SelectedCartVariant,
 } from '../lib/variants';
 import { getTodayOperatingSummary } from '../lib/operatingHours';
+import { recordVisitedStore, isStoreFavorited, toggleFavoriteStore } from '../lib/customerActivity';
 import TestimonialSlider from './TestimonialSlider';
 
 const formatRupiah = (number: number) => {
@@ -29,6 +30,7 @@ export default function StorefrontClient({ storeData, initialProducts }: { store
   const [modalNote, setModalNote] = useState('');
   const [sortBy, setSortBy] = useState<'default' | 'cheapest' | 'expensive' | 'discount'>('default');
   const [mountedClient, setMountedClient] = useState(false);
+  const [isFavorite, setIsFavorite] = useState(false);
   const cartItems = useCartStore((state) => state.items);
   const addToCart = useCartStore((state) => state.addToCart);
   const decrementOrRemove = useCartStore((state) => state.decrementOrRemove);
@@ -54,6 +56,14 @@ export default function StorefrontClient({ storeData, initialProducts }: { store
     if (!storeData?.slug) return;
     setActiveStore(storeData.slug);
 
+    recordVisitedStore({
+      slug: storeData.slug,
+      storeName: storeData.store_name || storeData.slug,
+      logoUrl: storeData.logo_url || null,
+      storeCategory: storeData.store_category || null,
+    });
+    setIsFavorite(isStoreFavorited(storeData.slug));
+
     if (!tableOrderingEnabled) {
       setStoreOrderMode(storeData.slug, 'delivery');
       return;
@@ -67,7 +77,16 @@ export default function StorefrontClient({ storeData, initialProducts }: { store
         setStoreOrderMode(storeData.slug, 'dine-in');
       }
     }
-  }, [storeData?.slug, tableOrderingEnabled, setActiveStore, setStoreTableNumber, setStoreOrderMode]);
+  }, [
+    storeData?.slug,
+    storeData?.store_name,
+    storeData?.logo_url,
+    storeData?.store_category,
+    tableOrderingEnabled,
+    setActiveStore,
+    setStoreTableNumber,
+    setStoreOrderMode,
+  ]);
 
   const storeName = storeData.store_name;
   const isStoreActive = storeData.is_active !== false;
@@ -284,6 +303,35 @@ export default function StorefrontClient({ storeData, initialProducts }: { store
                   <svg className="w-4 h-4 text-primary-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
                   Bayar via WA
                </div>
+
+               {mountedClient && (
+                 <button
+                   type="button"
+                   onClick={() => {
+                     const nextFav = toggleFavoriteStore({
+                       slug: storeData.slug,
+                       storeName: storeData.store_name || storeData.slug,
+                       logoUrl: storeData.logo_url || null,
+                       storeCategory: storeData.store_category || null,
+                     });
+                     setIsFavorite(nextFav);
+                     showToast(
+                       nextFav
+                         ? `${storeName} disimpan ke Toko Favorit Anda.`
+                         : `${storeName} dihapus dari daftar Favorit.`,
+                       'info'
+                     );
+                   }}
+                   className={`flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-xl border transition-all ${
+                     isFavorite
+                       ? 'bg-rose-50 text-rose-600 border-rose-200 shadow-xs'
+                       : 'bg-gray-50 text-gray-600 border-gray-200/80 hover:bg-white hover:border-rose-200 hover:text-rose-600'
+                   }`}
+                 >
+                   <Heart className={`w-3.5 h-3.5 ${isFavorite ? 'fill-rose-500 text-rose-500' : ''}`} />
+                   <span>{isFavorite ? 'Favorit' : 'Simpan Toko'}</span>
+                 </button>
+               )}
             </div>
           </div>
         </div>

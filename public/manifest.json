@@ -1,9 +1,9 @@
 {
   "id": "/",
-  "name": "TokoWA Merchant - Toko Online WhatsApp",
+  "name": "TokoWA — Belanja & Jualan via WhatsApp",
   "short_name": "TokoWA",
-  "description": "Platform SaaS E-Commerce dengan Checkout WhatsApp. Tanpa Komisi untuk UMKM Indonesia.",
-  "start_url": "/login",
+  "description": "Belanja di toko UMKM terdekat atau kelola toko online WhatsApp tanpa komisi.",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "background_color": "#ffffff",

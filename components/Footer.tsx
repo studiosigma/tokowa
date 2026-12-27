@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useSettingsStore } from '../store/useSettingsStore';
+import { useCartStore } from '../store/useCartStore';
 import { useState, useEffect } from 'react';
 import { createClient } from '../lib/supabase/client';
 import type { PublicStoreSummary } from '../lib/store/getStoreBySlug';
@@ -15,6 +16,13 @@ export default function Footer({
 }) {
   const [mounted, setMounted] = useState(false);
   const { settings } = useSettingsStore();
+  const orderModeByStore = useCartStore((state) => state.orderModeByStore);
+  const tableNumberByStore = useCartStore((state) => state.tableNumberByStore);
+  const isDineInMode =
+    mounted &&
+    Boolean(initialStore?.table_ordering_enabled) &&
+    orderModeByStore[storeSlug] === 'dine-in' &&
+    Boolean(tableNumberByStore[storeSlug]);
   const [storeDescription, setStoreDescription] = useState(initialStore?.store_description || '');
   const [fetchedStoreName, setFetchedStoreName] = useState(initialStore?.store_name || '');
   const supabase = createClient();
@@ -124,9 +132,19 @@ export default function Footer({
         </div>
 
         <div className="mt-16 pt-8 border-t border-gray-200/50 flex flex-col md:flex-row justify-between items-center gap-6">
-          <p className="text-[11px] font-bold text-gray-400 uppercase tracking-widest text-center">
-            &copy; {new Date().getFullYear()} {storeName}. Powered by TokoWA.
-          </p>
+          <div className="flex flex-wrap items-center justify-center md:justify-start gap-x-4 gap-y-2 text-[11px] font-bold text-gray-400 uppercase tracking-widest text-center">
+            <span>&copy; {new Date().getFullYear()} {storeName}. Powered by TokoWA.</span>
+            {!isDineInMode && (
+              <>
+                <Link href="/explore" className="text-primary-600 hover:underline">
+                  Jelajahi Toko Terdekat
+                </Link>
+                <Link href="/login" className="text-gray-500 hover:text-gray-900">
+                  Buka TokoWA
+                </Link>
+              </>
+            )}
+          </div>
           <div className="flex space-x-8 text-[11px] font-bold uppercase tracking-widest">
             <Link href={`/${storeSlug}/privacy`} className="text-gray-400 hover:text-gray-900 transition-colors">Privacy</Link>
             <Link href={`/${storeSlug}/terms`} className="text-gray-400 hover:text-gray-900 transition-colors">Terms</Link>

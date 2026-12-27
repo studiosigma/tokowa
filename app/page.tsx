@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
@@ -13,7 +13,12 @@ import {
   Truck,
   Zap,
   ChevronDown,
+  Compass,
+  LayoutDashboard,
+  Clock,
 } from 'lucide-react';
+import { useAuthStore } from '../store/useAuthStore';
+import { getVisitedStores, VisitedStoreRecord } from '../lib/customerActivity';
 
 const faqs = [
   {
@@ -36,6 +41,23 @@ const faqs = [
 
 export default function LandingPage() {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [mounted, setMounted] = useState(false);
+  const [recentStores, setRecentStores] = useState<VisitedStoreRecord[]>([]);
+  const { user } = useAuthStore();
+
+  useEffect(() => {
+    setMounted(true);
+    setRecentStores(getVisitedStores());
+  }, []);
+
+  const isSellerLoggedIn = mounted && Boolean(user?.id);
+  const sellerHref = !isSellerLoggedIn
+    ? '/login'
+    : user?.isAdmin
+      ? '/admin'
+      : user?.is_setup_complete
+        ? '/dashboard'
+        : '/setup';
 
   return (
     <div className="min-h-screen bg-white text-gray-900 font-sans selection:bg-primary-100 selection:text-primary-900">
@@ -71,18 +93,30 @@ export default function LandingPage() {
             >
               Explore
             </Link>
-            <Link
-              href="/login"
-              className="px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-bold text-gray-700 hover:text-primary-700 transition-colors"
-            >
-              Masuk
-            </Link>
-            <Link
-              href="/login"
-              className="px-4 sm:px-5 py-2.5 bg-primary-600 hover:bg-primary-700 text-white font-bold rounded-xl text-xs sm:text-sm shadow-sm transition-colors"
-            >
-              Buat Toko
-            </Link>
+            {isSellerLoggedIn ? (
+              <Link
+                href={sellerHref}
+                className="px-4 sm:px-5 py-2.5 bg-primary-600 hover:bg-primary-700 text-white font-bold rounded-xl text-xs sm:text-sm shadow-sm transition-colors inline-flex items-center gap-1.5"
+              >
+                <LayoutDashboard className="w-4 h-4" />
+                Dashboard Saya
+              </Link>
+            ) : (
+              <>
+                <Link
+                  href="/login"
+                  className="px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-bold text-gray-700 hover:text-primary-700 transition-colors"
+                >
+                  Masuk Penjual
+                </Link>
+                <Link
+                  href="/login"
+                  className="px-4 sm:px-5 py-2.5 bg-primary-600 hover:bg-primary-700 text-white font-bold rounded-xl text-xs sm:text-sm shadow-sm transition-colors"
+                >
+                  Buat Toko
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </header>
@@ -105,20 +139,77 @@ export default function LandingPage() {
               Pelanggan pilih produk, cek estimasi ongkir, dan tekan checkout dari link toko Anda. Rincian pesanan langsung masuk rapi ke WhatsApp Anda tanpa potongan biaya admin.
             </p>
 
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 max-w-2xl mx-auto text-left mb-6">
+              {/* Pintu Mode Pembeli */}
               <Link
-                href="/login"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 bg-primary-600 hover:bg-primary-700 text-white rounded-xl font-bold text-base shadow-md shadow-primary-600/20 transition-all active:scale-[0.98]"
+                href="/explore"
+                className="group bg-white hover:bg-primary-50/40 border border-gray-200 hover:border-primary-400 rounded-2xl p-4 sm:p-5 shadow-sm transition-all flex items-center justify-between gap-3"
               >
-                Buat Toko Gratis <ArrowRight className="w-4 h-4" />
+                <div className="flex items-start gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-50 text-primary-600 border border-emerald-200 flex items-center justify-center shrink-0">
+                    <Compass className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-black uppercase tracking-wider text-primary-700">
+                      Mode Pembeli • Tanpa Login
+                    </p>
+                    <p className="text-sm sm:text-base font-extrabold text-gray-900 mt-0.5">
+                      Cari Toko Terdekat
+                    </p>
+                    <p className="text-xs text-gray-500 font-medium mt-0.5">
+                      Jelajahi kuliner &amp; produk UMKM di sekitar Anda
+                    </p>
+                  </div>
+                </div>
+                <ArrowRight className="w-4 h-4 text-gray-400 group-hover:text-primary-600 group-hover:translate-x-0.5 transition-all shrink-0" />
               </Link>
-              <a
-                href="#cara-kerja"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 rounded-xl font-bold text-base transition-colors"
+
+              {/* Pintu Mode Penjual */}
+              <Link
+                href={sellerHref}
+                className="group bg-primary-600 hover:bg-primary-700 border border-primary-600 rounded-2xl p-4 sm:p-5 shadow-md shadow-primary-600/20 text-white transition-all flex items-center justify-between gap-3"
               >
-                Lihat Cara Kerja
-              </a>
+                <div className="flex items-start gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-white/15 text-white flex items-center justify-center shrink-0">
+                    {isSellerLoggedIn ? <LayoutDashboard className="w-5 h-5" /> : <Store className="w-5 h-5" />}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-black uppercase tracking-wider text-emerald-100">
+                      {isSellerLoggedIn ? 'Sesi Seller Aktif' : 'Mode Penjual • Gratis'}
+                    </p>
+                    <p className="text-sm sm:text-base font-extrabold mt-0.5">
+                      {isSellerLoggedIn ? 'Buka Dashboard Toko' : 'Buka / Kelola Toko'}
+                    </p>
+                    <p className="text-xs text-emerald-50 font-medium mt-0.5">
+                      {isSellerLoggedIn
+                        ? 'Kelola produk, pesanan & cetak QR meja'
+                        : 'Buat etalase online & terima order ke WA'}
+                    </p>
+                  </div>
+                </div>
+                <ArrowRight className="w-4 h-4 text-white/80 group-hover:translate-x-0.5 transition-all shrink-0" />
+              </Link>
             </div>
+
+            {/* Quick Resume for returning buyers */}
+            {mounted && recentStores.length > 0 && (
+              <div className="flex flex-wrap items-center justify-center gap-2 mb-5">
+                <span className="inline-flex items-center gap-1 text-xs font-bold text-gray-500">
+                  <Clock className="w-3.5 h-3.5 text-primary-600" />
+                  Kunjungi lagi:
+                </span>
+                {recentStores.slice(0, 3).map((item) => (
+                  <Link
+                    key={item.slug}
+                    href={`/${item.slug}`}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 bg-white hover:bg-primary-50 border border-gray-200 hover:border-primary-300 rounded-full text-xs font-bold text-gray-700 hover:text-primary-700 transition-colors shadow-2xs"
+                  >
+                    <span>{item.storeName}</span>
+                    <ArrowRight className="w-3 h-3" />
+                  </Link>
+                ))}
+              </div>
+            )}
 
             <div className="mt-7 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs sm:text-sm font-semibold text-gray-500">
               <span className="inline-flex items-center gap-1.5">
