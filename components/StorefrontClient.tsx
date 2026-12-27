@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from 'react';
-import { Plus, Minus, Image as ImageIcon, Flame, Store as StoreIcon, X, Check, LayoutDashboard, ArrowUpDown, RotateCcw } from 'lucide-react';
+import { Plus, Minus, Image as ImageIcon, Flame, Store as StoreIcon, X, Check, LayoutDashboard, ArrowUpDown, RotateCcw, UtensilsCrossed } from 'lucide-react';
 import Countdown from 'react-countdown';
 import Link from 'next/link';
 import { useCartStore } from '../store/useCartStore';
@@ -22,15 +22,36 @@ export default function StorefrontClient({ storeData, initialProducts }: { store
   const addToCart = useCartStore((state) => state.addToCart);
   const decrementOrRemove = useCartStore((state) => state.decrementOrRemove);
   const setActiveStore = useCartStore((state) => state.setActiveStore);
+  const tableNumberByStore = useCartStore((state) => state.tableNumberByStore);
+  const orderModeByStore = useCartStore((state) => state.orderModeByStore);
+  const setStoreTableNumber = useCartStore((state) => state.setStoreTableNumber);
+  const setStoreOrderMode = useCartStore((state) => state.setStoreOrderMode);
   const { searchQuery, setSearchQuery, activeCategory, setActiveCategory } = useSearchStore();
   const { user } = useAuthStore();
   const showToast = useFeedbackStore((state) => state.showToast);
 
+  const tableOrderingEnabled = Boolean(storeData?.table_ordering_enabled);
+  const activeTableNumber = storeData?.slug ? tableNumberByStore[storeData.slug] || '' : '';
+  const activeOrderMode = storeData?.slug ? orderModeByStore[storeData.slug] || 'delivery' : 'delivery';
+
   useEffect(() => {
-    if (storeData?.slug) {
-      setActiveStore(storeData.slug);
+    if (!storeData?.slug) return;
+    setActiveStore(storeData.slug);
+
+    if (!tableOrderingEnabled) {
+      setStoreOrderMode(storeData.slug, 'delivery');
+      return;
     }
-  }, [storeData?.slug, setActiveStore]);
+
+    if (typeof window !== 'undefined') {
+      const tableParam = new URLSearchParams(window.location.search).get('meja');
+      if (tableParam && tableParam.trim()) {
+        const sanitizedTable = tableParam.trim().slice(0, 24);
+        setStoreTableNumber(storeData.slug, sanitizedTable);
+        setStoreOrderMode(storeData.slug, 'dine-in');
+      }
+    }
+  }, [storeData?.slug, tableOrderingEnabled, setActiveStore, setStoreTableNumber, setStoreOrderMode]);
 
   const storeName = storeData.store_name;
   const isStoreActive = storeData.is_active !== false;
@@ -187,6 +208,35 @@ export default function StorefrontClient({ storeData, initialProducts }: { store
         <div className="bg-amber-50 border border-amber-200 text-amber-800 px-5 py-4 rounded-2xl text-sm font-bold flex items-center gap-3">
           <span>⚠️</span>
           <span>Toko ini sedang libur sementara. Anda tetap dapat melihat katalog produk, namun pemesanan melalui keranjang dinonaktifkan untuk sementara.</span>
+        </div>
+      )}
+
+      {/* Active Dine-In Table Self-Order Banner */}
+      {tableOrderingEnabled && activeOrderMode === 'dine-in' && activeTableNumber && (
+        <div className="bg-primary-50 border border-primary-200 rounded-2xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+          <div className="flex items-start sm:items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-primary-600 text-white flex items-center justify-center shrink-0">
+              <UtensilsCrossed className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-sm font-extrabold text-gray-900">
+                Order Mandiri • Meja {activeTableNumber}
+              </p>
+              <p className="text-xs text-gray-600 font-medium mt-0.5">
+                Pilih menu favorit Anda lalu klik keranjang. Pesanan langsung dikirim ke kasir beserta nomor meja.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setStoreTableNumber(storeData.slug, '');
+              setStoreOrderMode(storeData.slug, 'delivery');
+            }}
+            className="text-xs font-bold text-primary-700 hover:text-primary-800 bg-white border border-primary-200 px-3.5 py-2 rounded-xl transition-colors shrink-0 self-start sm:self-auto"
+          >
+            Ubah ke Pesan Antar
+          </button>
         </div>
       )}
 

@@ -16,6 +16,8 @@ interface StoreSettings {
   originProvinceId?: number;
   originCityId?: number;
   announcementText?: string;
+  tableOrderingEnabled?: boolean;
+  tableCount?: number;
 }
 
 interface SettingsState {
@@ -52,6 +54,8 @@ export const useSettingsStore = create<SettingsState>()(
         originProvinceId: 11, // Default Jakarta
         originCityId: 1, // Jakarta Pusat
         announcementText: '🚚 Gratis Ongkir se-Jawa dengan minimal belanja Rp200rb | ⚡ Flash Sale sedang berlangsung!',
+        tableOrderingEnabled: false,
+        tableCount: 10,
       },
       updateSettings: (newSettings) => set((state) => ({
         settings: { ...state.settings, ...newSettings }

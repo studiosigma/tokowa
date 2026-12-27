@@ -159,6 +159,8 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
           originCityId: data.origin_city_id,
           messageTemplate: data.message_template || settings.messageTemplate,
           announcementText: data.announcement_text || '',
+          tableOrderingEnabled: Boolean(data.table_ordering_enabled),
+          tableCount: Number(data.table_count || 10),
         });
       }
 

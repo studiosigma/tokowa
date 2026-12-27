@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 import { createClient } from '../lib/supabase/client';
 import { isMockMode, normalizeWhatsAppNumber } from '../lib/env';
 import type { PublicStoreSummary } from '../lib/store/getStoreBySlug';
-import { X, Plus, Minus, Trash2, MessageCircle, ShoppingCart, Loader2, User, CheckCircle2, ChevronDown, ChevronUp, Tag, Package } from 'lucide-react';
+import { X, Plus, Minus, Trash2, MessageCircle, ShoppingCart, Loader2, User, CheckCircle2, ChevronDown, ChevronUp, Tag, Package, UtensilsCrossed, Truck } from 'lucide-react';
 
 const formatRupiah = (number: number) => {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(number);
@@ -21,15 +21,34 @@ export default function CartDrawer({
   initialStore?: PublicStoreSummary | null;
 }) {
   const [mounted, setMounted] = useState(false);
-  const { isDrawerOpen, toggleDrawer, items, updateQuantity, removeFromCart, clearCart, getTotalPrice, getTotalWeight, setActiveStore } = useCartStore();
+  const {
+    isDrawerOpen,
+    toggleDrawer,
+    items,
+    updateQuantity,
+    removeFromCart,
+    clearCart,
+    getTotalPrice,
+    getTotalWeight,
+    setActiveStore,
+    tableNumberByStore,
+    orderModeByStore,
+    setStoreTableNumber,
+    setStoreOrderMode,
+  } = useCartStore();
   const { settings, incrementCheckoutClick } = useSettingsStore();
   const { showToast, askConfirm } = useFeedbackStore();
   const [dynamicWhatsApp, setDynamicWhatsApp] = useState(initialStore?.whatsapp_number || "");
   const [dynamicTemplate, setDynamicTemplate] = useState(initialStore?.message_template || "");
   const [isStoreActive, setIsStoreActive] = useState(initialStore ? initialStore.is_active !== false : true);
+  const [tableOrderingEnabled, setTableOrderingEnabled] = useState(
+    Boolean(initialStore?.table_ordering_enabled)
+  );
   const [isCheckingStock, setIsCheckingStock] = useState(false);
   const [buyerName, setBuyerName] = useState('');
   const [buyerAddress, setBuyerAddress] = useState('');
+  const [orderNotes, setOrderNotes] = useState('');
+  const [dineInPayment, setDineInPayment] = useState<'kasir' | 'qris'>('kasir');
   const [showBuyerInfo, setShowBuyerInfo] = useState(false);
 
   // Promo State
@@ -67,6 +86,14 @@ export default function CartDrawer({
       setDynamicWhatsApp(initialStore.whatsapp_number);
       setDynamicTemplate(initialStore.message_template || '');
       setIsStoreActive(initialStore.is_active !== false);
+      setTableOrderingEnabled(Boolean(initialStore.table_ordering_enabled));
+      if (initialStore.table_ordering_enabled && typeof window !== 'undefined') {
+        const tableParam = new URLSearchParams(window.location.search).get('meja');
+        if (tableParam && tableParam.trim()) {
+          setStoreTableNumber(storeSlug, tableParam.trim().slice(0, 24));
+          setStoreOrderMode(storeSlug, 'dine-in');
+        }
+      }
       return;
     }
 
@@ -75,7 +102,7 @@ export default function CartDrawer({
     const fetchStoreWA = async () => {
       const { data, error } = await supabase
         .from('stores')
-        .select('id, whatsapp_number, message_template, is_active')
+        .select('id, whatsapp_number, message_template, is_active, table_ordering_enabled')
         .eq('slug', storeSlug)
         .maybeSingle();
       
@@ -84,11 +111,20 @@ export default function CartDrawer({
         setDynamicWhatsApp(data.whatsapp_number);
         setDynamicTemplate(data.message_template);
         setIsStoreActive(data.is_active !== false);
+        const canOrderByTable = Boolean(data.table_ordering_enabled);
+        setTableOrderingEnabled(canOrderByTable);
+        if (canOrderByTable && typeof window !== 'undefined') {
+          const tableParam = new URLSearchParams(window.location.search).get('meja');
+          if (tableParam && tableParam.trim()) {
+            setStoreTableNumber(storeSlug, tableParam.trim().slice(0, 24));
+            setStoreOrderMode(storeSlug, 'dine-in');
+          }
+        }
       }
     };
  
     fetchStoreWA();
-  }, [storeSlug, supabase, setActiveStore, initialStore]);
+  }, [storeSlug, supabase, setActiveStore, initialStore, setStoreTableNumber, setStoreOrderMode]);
 
   const handleApplyPromo = async () => {
     if (!promoCode || !storeId) return;
@@ -149,6 +185,12 @@ export default function CartDrawer({
 
   const finalCartTotal = subtotalAmount - discountAmount;
   const isStoreReady = isMockMode() || Boolean(storeId && dynamicWhatsApp);
+  const currentTableNumber = tableNumberByStore[storeSlug] || '';
+  const currentOrderMode =
+    tableOrderingEnabled && (orderModeByStore[storeSlug] === 'dine-in' || Boolean(currentTableNumber))
+      ? 'dine-in'
+      : 'delivery';
+  const isDineIn = tableOrderingEnabled && currentOrderMode === 'dine-in';
 
   if (!mounted) return null;
 
@@ -156,6 +198,10 @@ export default function CartDrawer({
     if (items.length === 0) return;
     if (!isStoreActive) {
       showToast('Maaf, toko sedang libur dan sementara tidak menerima pesanan.', 'warning');
+      return;
+    }
+    if (isDineIn && !currentTableNumber.trim()) {
+      showToast('Silakan masukkan nomor meja Anda terlebih dahulu.', 'warning');
       return;
     }
 
@@ -275,7 +321,7 @@ export default function CartDrawer({
       text = text.replaceAll('[TOTAL]', () => totalDetails);
 
       const totalWeight = getTotalWeight();
-      if (totalWeight > 0) {
+      if (!isDineIn && totalWeight > 0) {
         const weightText =
           totalWeight >= 1000
             ? `${(totalWeight / 1000).toFixed(2)} kg`
@@ -283,8 +329,13 @@ export default function CartDrawer({
         text += `\n*Total Berat: ${weightText}*`;
       }
 
-      // Add Buyer Info if provided
-      if (buyerName || buyerAddress) {
+      if (isDineIn) {
+        const tableLabel = currentTableNumber.trim();
+        const paymentLabel = dineInPayment === 'qris' ? 'QRIS di Meja' : 'Bayar di Kasir';
+        const headerBanner = `🍽️ *PESANAN MEJA: ${tableLabel}*\n`;
+        const notesLine = orderNotes.trim() ? `\nCatatan: ${orderNotes.trim()}` : '';
+        text = `${headerBanner}\n${text}\n\n*Detail Makan di Tempat:*\nNo. Meja: *${tableLabel}*\nPemesan: ${buyerName || '-'}\nPembayaran: ${paymentLabel}${notesLine}`;
+      } else if (buyerName || buyerAddress) {
         text += `\n\n*Data Pengiriman:*\nNama: ${buyerName || '-'}\nAlamat: ${buyerAddress || '-'}`;
       }
 
@@ -329,10 +380,17 @@ export default function CartDrawer({
         
         {/* Header */}
         <div className="flex items-center justify-between p-5 border-b border-gray-100">
-          <h2 className="text-lg font-extrabold text-gray-900 flex items-center gap-2">
-            <ShoppingCart className="w-5 h-5 text-primary-500" />
-            Keranjang Belanja
-          </h2>
+          <div className="flex items-center gap-2 min-w-0">
+            <h2 className="text-lg font-extrabold text-gray-900 flex items-center gap-2 truncate">
+              <ShoppingCart className="w-5 h-5 text-primary-500 shrink-0" />
+              Keranjang
+            </h2>
+            {isDineIn && currentTableNumber && (
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-primary-50 text-primary-700 border border-primary-200 shrink-0">
+                Meja {currentTableNumber}
+              </span>
+            )}
+          </div>
           <div className="flex items-center gap-1">
             {items.length > 0 && (
               <button
@@ -428,46 +486,145 @@ export default function CartDrawer({
         {items.length > 0 && (
           <div className="border-t border-gray-200 px-5 py-5 bg-gray-50 shadow-inner mt-auto overflow-y-auto max-h-[70vh]">
             
-            {/* Buyer Info Form */}
-            <div className="mb-4 bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden transition-all">
-              <button 
-                onClick={() => setShowBuyerInfo(!showBuyerInfo)}
-                className="w-full p-3 flex items-center justify-between bg-gray-50/50 hover:bg-gray-50 transition-colors text-left"
-              >
-                <div className="min-w-0 pr-2">
-                  <p className="text-[10px] font-black uppercase text-gray-500 tracking-widest flex items-center gap-1.5">
-                    <User size={12} className="text-primary-500" />
-                    Data Penerima (Opsional)
-                  </p>
-                  {!showBuyerInfo && (buyerName || buyerAddress) && (
-                    <p className="text-[11px] font-semibold text-gray-700 truncate mt-0.5">
-                      {[buyerName, buyerAddress].filter(Boolean).join(' • ')}
+            {/* Dine-In vs Delivery Switcher (when Table Ordering is enabled for store) */}
+            {tableOrderingEnabled && (
+              <div className="mb-3 grid grid-cols-2 bg-gray-200/70 rounded-xl p-1 gap-1">
+                <button
+                  type="button"
+                  onClick={() => setStoreOrderMode(storeSlug, 'dine-in')}
+                  className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-[11px] font-extrabold transition-all ${
+                    isDineIn
+                      ? 'bg-white text-primary-700 shadow-sm'
+                      : 'text-gray-600 hover:text-gray-900'
+                  }`}
+                >
+                  <UtensilsCrossed className="w-3.5 h-3.5" />
+                  Makan di Tempat
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStoreOrderMode(storeSlug, 'delivery')}
+                  className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-[11px] font-extrabold transition-all ${
+                    !isDineIn
+                      ? 'bg-white text-primary-700 shadow-sm'
+                      : 'text-gray-600 hover:text-gray-900'
+                  }`}
+                >
+                  <Truck className="w-3.5 h-3.5" />
+                  Pesan Antar
+                </button>
+              </div>
+            )}
+
+            {/* Table Self-Order Form vs Standard Buyer Address Form */}
+            {isDineIn ? (
+              <div className="mb-4 bg-white rounded-2xl border border-primary-100 shadow-sm p-3.5 space-y-2.5">
+                <div className="grid grid-cols-5 gap-2">
+                  <div className="col-span-2">
+                    <label className="block text-[10px] font-black uppercase text-gray-500 tracking-wider mb-1">
+                      No. Meja *
+                    </label>
+                    <input
+                      type="text"
+                      value={currentTableNumber}
+                      onChange={(e) => setStoreTableNumber(storeSlug, e.target.value.slice(0, 24))}
+                      placeholder="Cth: 05"
+                      className="w-full text-xs font-extrabold p-2.5 bg-primary-50/50 border border-primary-200 rounded-xl focus:ring-2 focus:ring-primary-500 outline-none text-primary-800"
+                    />
+                  </div>
+                  <div className="col-span-3">
+                    <label className="block text-[10px] font-black uppercase text-gray-500 tracking-wider mb-1">
+                      Nama (Opsional)
+                    </label>
+                    <input
+                      type="text"
+                      value={buyerName}
+                      onChange={(e) => setBuyerName(e.target.value)}
+                      placeholder="Nama pemesan..."
+                      className="w-full text-xs font-bold p-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary-500 outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <input
+                    type="text"
+                    value={orderNotes}
+                    onChange={(e) => setOrderNotes(e.target.value)}
+                    placeholder="Catatan menu (misal: pedas sedang, es sedikit)..."
+                    className="w-full text-xs font-medium p-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary-500 outline-none"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-0.5">
+                  <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
+                    Pembayaran:
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {(
+                      [
+                        { id: 'kasir', label: 'Kasir' },
+                        { id: 'qris', label: 'QRIS' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setDineInPayment(opt.id)}
+                        className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold border transition-colors ${
+                          dineInPayment === opt.id
+                            ? 'bg-primary-50 border-primary-300 text-primary-700'
+                            : 'bg-gray-50 border-gray-200 text-gray-600'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              /* Buyer Info Form */
+              <div className="mb-4 bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden transition-all">
+                <button 
+                  onClick={() => setShowBuyerInfo(!showBuyerInfo)}
+                  className="w-full p-3 flex items-center justify-between bg-gray-50/50 hover:bg-gray-50 transition-colors text-left"
+                >
+                  <div className="min-w-0 pr-2">
+                    <p className="text-[10px] font-black uppercase text-gray-500 tracking-widest flex items-center gap-1.5">
+                      <User size={12} className="text-primary-500" />
+                      Data Penerima (Opsional)
                     </p>
-                  )}
-                </div>
-                {showBuyerInfo ? <ChevronUp size={14} className="text-gray-400 shrink-0" /> : <ChevronDown size={14} className="text-gray-400 shrink-0" />}
-              </button>
-              
-              {showBuyerInfo && (
-                <div className="p-3 pt-0 space-y-2 border-t border-gray-100 mt-2">
-                  <input 
-                    type="text" 
-                    value={buyerName}
-                    onChange={(e) => setBuyerName(e.target.value)}
-                    placeholder="Nama Lengkap..." 
-                    className="w-full text-xs font-bold p-2.5 bg-gray-50 border border-gray-100 rounded-xl focus:ring-2 focus:ring-primary-500 outline-none transition-all"
-                  />
-                  <textarea 
-                    value={buyerAddress}
-                    onChange={(e) => setBuyerAddress(e.target.value)}
-                    placeholder="Alamat Lengkap (Jl, No Rumah, dll)..." 
-                    rows={2}
-                    className="w-full text-xs font-medium p-2.5 bg-gray-50 border border-gray-100 rounded-xl focus:ring-2 focus:ring-primary-500 outline-none transition-all resize-none"
-                  />
-                  <p className="text-[9px] text-gray-400 font-medium italic">* Tersimpan otomatis untuk pesanan berikutnya.</p>
-                </div>
-              )}
-            </div>
+                    {!showBuyerInfo && (buyerName || buyerAddress) && (
+                      <p className="text-[11px] font-semibold text-gray-700 truncate mt-0.5">
+                        {[buyerName, buyerAddress].filter(Boolean).join(' • ')}
+                      </p>
+                    )}
+                  </div>
+                  {showBuyerInfo ? <ChevronUp size={14} className="text-gray-400 shrink-0" /> : <ChevronDown size={14} className="text-gray-400 shrink-0" />}
+                </button>
+                
+                {showBuyerInfo && (
+                  <div className="p-3 pt-0 space-y-2 border-t border-gray-100 mt-2">
+                    <input 
+                      type="text" 
+                      value={buyerName}
+                      onChange={(e) => setBuyerName(e.target.value)}
+                      placeholder="Nama Lengkap..." 
+                      className="w-full text-xs font-bold p-2.5 bg-gray-50 border border-gray-100 rounded-xl focus:ring-2 focus:ring-primary-500 outline-none transition-all"
+                    />
+                    <textarea 
+                      value={buyerAddress}
+                      onChange={(e) => setBuyerAddress(e.target.value)}
+                      placeholder="Alamat Lengkap (Jl, No Rumah, dll)..." 
+                      rows={2}
+                      className="w-full text-xs font-medium p-2.5 bg-gray-50 border border-gray-100 rounded-xl focus:ring-2 focus:ring-primary-500 outline-none transition-all resize-none"
+                    />
+                    <p className="text-[9px] text-gray-400 font-medium italic">* Tersimpan otomatis untuk pesanan berikutnya.</p>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Promo Code Form */}
             <div className="mb-4 bg-white p-2 rounded-xl border border-gray-100 shadow-sm flex flex-col">

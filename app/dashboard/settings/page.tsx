@@ -1,7 +1,8 @@
 "use client";
 
-import { Save, Link as LinkIcon, Image as ImageIcon, Phone, MessageSquareQuote, FileUp, Loader2, Palette, Type, Truck, Power, Store, RotateCcw, Check, Eye } from 'lucide-react';
+import { Save, Link as LinkIcon, Image as ImageIcon, Phone, MessageSquareQuote, FileUp, Loader2, Palette, Type, Truck, Power, Store, RotateCcw, Check, Eye, UtensilsCrossed, QrCode } from 'lucide-react';
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { useSettingsStore, DEFAULT_TEMPLATE } from '../../../store/useSettingsStore';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { useFeedbackStore } from '../../../store/useFeedbackStore';
@@ -69,6 +70,8 @@ export default function SettingsPage() {
             originCityId: data.origin_city_id,
             messageTemplate: data.message_template || settings.messageTemplate,
             announcementText: data.announcement_text || '',
+            tableOrderingEnabled: Boolean(data.table_ordering_enabled),
+            tableCount: Number(data.table_count || 10),
             checkoutClicks: settings.checkoutClicks // keep local analytics
           };
           updateSettings(mappedSettings);
@@ -229,6 +232,8 @@ export default function SettingsPage() {
             setInitialRecoveryEmail(recoveryEmail);
         }
 
+        const safeTableCount = Math.min(200, Math.max(1, Number(form.tableCount) || 10));
+
         const updatePayload: Record<string, any> = {
             store_name: form.storeName,
             whatsapp_number: normalizedWA,
@@ -240,7 +245,9 @@ export default function SettingsPage() {
             origin_city_id: form.originCityId || null,
             announcement_text: form.announcementText,
             message_template: form.messageTemplate,
-            is_active: form.isActive
+            is_active: form.isActive,
+            table_ordering_enabled: Boolean(form.tableOrderingEnabled),
+            table_count: safeTableCount,
           };
         // Only include slug if it actually changed to avoid unique constraint violation
         if (sanitizedSlug !== settings.storeSlug) {
@@ -255,12 +262,16 @@ export default function SettingsPage() {
         if (error) throw error;
       }
 
+      const safeTableCountSaved = Math.min(200, Math.max(1, Number(form.tableCount) || 10));
+
       const updatedForm = {
         ...form,
         storeSlug: sanitizedSlug,
         whatsappNumber: normalizedWA,
         themeColor: safeThemeColor,
         fontFamily: safeFontFamily,
+        tableOrderingEnabled: Boolean(form.tableOrderingEnabled),
+        tableCount: safeTableCountSaved,
       };
       updateSettings(updatedForm);
       setForm(updatedForm);
@@ -355,6 +366,81 @@ export default function SettingsPage() {
                     <Power className="w-4 h-4" />
                     {form.isActive ? 'Liburkan Toko' : 'Buka Toko Sekarang'}
                   </button>
+                </div>
+              </div>
+
+              {/* Mode Order Meja / Kuliner Self-Order */}
+              <div>
+                <label className="flex items-center gap-2 text-sm font-bold text-gray-700 mb-3">
+                  <div className={`p-1.5 rounded ${form.tableOrderingEnabled ? 'bg-primary-100 text-primary-600' : 'bg-gray-100 text-gray-500'}`}>
+                    <UtensilsCrossed className="w-4 h-4" />
+                  </div>
+                  Mode Order Meja / Kuliner (Self-Order QR)
+                </label>
+                <div className="bg-gray-50 border border-gray-100 p-4 rounded-2xl space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className={`inline-block w-2.5 h-2.5 rounded-full ${form.tableOrderingEnabled ? 'bg-primary-500' : 'bg-gray-300'}`} />
+                        <p className="text-sm font-extrabold text-gray-900">
+                          {form.tableOrderingEnabled ? 'Order Meja Aktif (Kuliner & Hybrid)' : 'Mode Toko Online Standar'}
+                        </p>
+                      </div>
+                      <p className="text-xs text-gray-500 font-medium mt-1 max-w-xl">
+                        {form.tableOrderingEnabled
+                          ? 'Pembeli dapat scan QR di meja (?meja=XX) atau memilih Makan di Tempat saat checkout ke WhatsApp tanpa mengisi alamat kurir.'
+                          : 'Aktifkan fitur ini jika Anda memiliki warung, kafe, atau kedai dan ingin menempelkan QR pesanan mandiri di setiap meja.'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm((prev) => ({
+                          ...prev,
+                          tableOrderingEnabled: !prev.tableOrderingEnabled,
+                        }))
+                      }
+                      className={`flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl font-black text-xs uppercase tracking-wider transition-all shadow-sm shrink-0 ${
+                        form.tableOrderingEnabled
+                          ? 'bg-primary-600 text-white hover:bg-primary-700'
+                          : 'bg-white text-gray-700 border border-gray-200 hover:border-primary-300 hover:text-primary-700'
+                      }`}
+                    >
+                      <UtensilsCrossed className="w-4 h-4" />
+                      {form.tableOrderingEnabled ? 'Aktif (Klik Nonaktifkan)' : 'Aktifkan Order Meja'}
+                    </button>
+                  </div>
+
+                  {form.tableOrderingEnabled && (
+                    <div className="pt-3 border-t border-gray-200/80 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                      <div className="max-w-xs w-full">
+                        <label className="block text-xs font-bold text-gray-700 mb-1.5">
+                          Jumlah Meja Tersedia (Maks. 200)
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={200}
+                          value={form.tableCount ?? 10}
+                          onChange={(e) =>
+                            setForm((prev) => ({
+                              ...prev,
+                              tableCount: Math.min(200, Math.max(1, Number(e.target.value) || 1)),
+                            }))
+                          }
+                          className="w-full text-sm border-gray-200 rounded-xl focus:ring-primary-500 focus:border-primary-500 p-2.5 bg-white border outline-none font-extrabold text-gray-900"
+                        />
+                      </div>
+
+                      <Link
+                        href="/dashboard/marketing"
+                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-primary-200 text-primary-700 hover:bg-primary-50 rounded-xl font-bold text-xs shadow-sm transition-colors"
+                      >
+                        <QrCode className="w-4 h-4" />
+                        Cetak Kartu QR Meja di Marketing
+                      </Link>
+                    </div>
+                  )}
                 </div>
               </div>
 

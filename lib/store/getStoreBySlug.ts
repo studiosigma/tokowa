@@ -17,6 +17,8 @@ export interface PublicStoreSummary {
   announcement_text: string | null;
   origin_province_id: number | null;
   origin_city_id: number | null;
+  table_ordering_enabled: boolean;
+  table_count: number;
 }
 
 export const getStoreBySlug = cache(
@@ -27,7 +29,7 @@ export const getStoreBySlug = cache(
     const { data, error } = await supabase
       .from('stores')
       .select(
-        'id, store_name, slug, whatsapp_number, store_description, message_template, logo_url, is_active, is_verified, theme_color, font_family, announcement_text, origin_province_id, origin_city_id'
+        'id, store_name, slug, whatsapp_number, store_description, message_template, logo_url, is_active, is_verified, theme_color, font_family, announcement_text, origin_province_id, origin_city_id, table_ordering_enabled, table_count'
       )
       .eq('slug', storeSlug)
       .maybeSingle();

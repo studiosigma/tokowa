@@ -14,9 +14,13 @@ export interface CartItem {
 interface CartState {
   items: CartItem[];
   cartsByStore: Record<string, CartItem[]>;
+  tableNumberByStore: Record<string, string>;
+  orderModeByStore: Record<string, 'dine-in' | 'delivery'>;
   activeStoreSlug: string;
   isDrawerOpen: boolean;
   setActiveStore: (storeSlug: string) => void;
+  setStoreTableNumber: (storeSlug: string, tableNumber: string) => void;
+  setStoreOrderMode: (storeSlug: string, mode: 'dine-in' | 'delivery') => void;
   addToCart: (product: Omit<CartItem, 'quantity'>, options?: { openDrawer?: boolean }) => void;
   removeFromCart: (id: string | number) => void;
   updateQuantity: (id: string | number, quantity: number) => void;
@@ -50,8 +54,30 @@ export const useCartStore = create<CartState>()(
     (set, get) => ({
       items: [],
       cartsByStore: {},
+      tableNumberByStore: {},
+      orderModeByStore: {},
       activeStoreSlug: '',
       isDrawerOpen: false,
+
+      setStoreTableNumber: (storeSlug, tableNumber) => {
+        if (!storeSlug) return;
+        set((state) => ({
+          tableNumberByStore: {
+            ...state.tableNumberByStore,
+            [storeSlug]: tableNumber,
+          },
+        }));
+      },
+
+      setStoreOrderMode: (storeSlug, mode) => {
+        if (!storeSlug) return;
+        set((state) => ({
+          orderModeByStore: {
+            ...state.orderModeByStore,
+            [storeSlug]: mode,
+          },
+        }));
+      },
 
       setActiveStore: (storeSlug) => {
         if (!storeSlug) return;
@@ -154,6 +180,8 @@ export const useCartStore = create<CartState>()(
       partialize: (state) => ({
         items: state.items,
         cartsByStore: state.cartsByStore,
+        tableNumberByStore: state.tableNumberByStore,
+        orderModeByStore: state.orderModeByStore,
         activeStoreSlug: state.activeStoreSlug,
       }),
     }

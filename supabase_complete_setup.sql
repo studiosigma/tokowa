@@ -114,6 +114,8 @@ Mohon diproses, terima kasih!',
   announcement_text TEXT DEFAULT '🚚 Gratis Ongkir se-Jawa dengan minimal belanja Rp200rb | ⚡ Flash Sale sedang berlangsung!',
   origin_province_id INTEGER REFERENCES public.provinces(id),
   origin_city_id INTEGER REFERENCES public.cities(id),
+  table_ordering_enabled BOOLEAN NOT NULL DEFAULT false,
+  table_count INTEGER NOT NULL DEFAULT 10,
   created_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
@@ -125,7 +127,9 @@ ALTER TABLE public.stores
   ADD COLUMN IF NOT EXISTS font_family VARCHAR(50) DEFAULT 'Inter',
   ADD COLUMN IF NOT EXISTS announcement_text TEXT DEFAULT '🚚 Gratis Ongkir se-Jawa dengan minimal belanja Rp200rb | ⚡ Flash Sale sedang berlangsung!',
   ADD COLUMN IF NOT EXISTS origin_province_id INTEGER REFERENCES public.provinces(id),
-  ADD COLUMN IF NOT EXISTS origin_city_id INTEGER REFERENCES public.cities(id);
+  ADD COLUMN IF NOT EXISTS origin_city_id INTEGER REFERENCES public.cities(id),
+  ADD COLUMN IF NOT EXISTS table_ordering_enabled BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS table_count INTEGER NOT NULL DEFAULT 10;
 
 CREATE TABLE IF NOT EXISTS public.products (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,

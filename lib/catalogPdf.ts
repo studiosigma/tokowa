@@ -39,7 +39,7 @@ const formatRupiah = (amount: number): string =>
  * jsPDF's built-in Helvetica only renders standard Latin-1 characters cleanly.
  * Strip surrogate-pair emojis and unsupported symbols so printed text stays legible.
  */
-function sanitizePdfText(raw: string): string {
+export function sanitizePdfText(raw: string): string {
   return (raw || '')
     .replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, '')
     .replace(/[^\x20-\x7E\xA0-\xFF\n\r]/g, '')
@@ -66,7 +66,7 @@ function getEffectivePriceInfo(product: Product, nowMs: number) {
 /**
  * Fetch and compress a remote image into a bounded JPEG data URL for lightweight, WhatsApp-friendly PDFs.
  */
-async function loadCompressedImageDataUrl(
+export async function loadCompressedImageDataUrl(
   url: string,
   maxSize = 420,
   format: 'image/jpeg' | 'image/png' = 'image/jpeg',
