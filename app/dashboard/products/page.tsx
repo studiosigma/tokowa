@@ -1086,6 +1086,7 @@ return (
                         <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">
                           {product.category}
                           {product.is_active === false && ' • Disembunyikan'}
+                          {(Number(product.sold_count) || 0) > 0 && ` • Dipesan ${product.sold_count}x`}
                         </p>
                         {normalizeVariantGroups(product.variants).length > 0 && (
                           <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
@@ -1170,6 +1171,7 @@ return (
                         <p className="text-xs text-gray-500 font-medium">
                           {product.category}
                           {product.is_active === false && ' • Disembunyikan'}
+                          {(Number(product.sold_count) || 0) > 0 && ` • Dipesan ${product.sold_count}x`}
                         </p>
                         {normalizeVariantGroups(product.variants).length > 0 && (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">

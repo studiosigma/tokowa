@@ -19,6 +19,7 @@ export interface Product {
   is_active?: boolean;
   variants?: ProductVariantGroup[] | null;
   allow_item_note?: boolean;
+  sold_count?: number;
 }
 
 interface ProductState {
