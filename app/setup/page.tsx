@@ -2,12 +2,13 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { Link as LinkIcon, CheckCircle2, Phone, ArrowRight } from 'lucide-react';
+import { Link as LinkIcon, CheckCircle2, Phone, ArrowRight, Store, UtensilsCrossed, ShoppingBag } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { useFeedbackStore } from '../../store/useFeedbackStore';
 import { createClient } from '../../lib/supabase/client';
-import { isMockMode, isReservedStoreSlug, isSupabaseConfigured, normalizeWhatsAppNumber } from '../../lib/env';
+import { isMockMode, isReservedStoreSlug, isSupabaseConfigured, normalizeWhatsAppNumber, STORE_CATEGORIES } from '../../lib/env';
+import { DEFAULT_OPERATING_HOURS } from '../../lib/operatingHours';
 
 export default function SetupWizard() {
   const router = useRouter();
@@ -20,6 +21,9 @@ export default function SetupWizard() {
   const [storeSlug, setStoreSlug] = useState('');
   const [isSlugEdited, setIsSlugEdited] = useState(false);
   const [whatsappNumber, setWhatsappNumber] = useState('');
+  const [storeCategory, setStoreCategory] = useState<string>('Kuliner & Minuman');
+  const [tableOrderingEnabled, setTableOrderingEnabled] = useState(false);
+  const [tableCount, setTableCount] = useState(10);
   const [loading, setLoading] = useState(false);
   const supabase = createClient();
 
@@ -144,6 +148,7 @@ export default function SetupWizard() {
     setLoading(true);
     try {
       let finalSlug = sanitizedSlug;
+      const safeTableCount = Math.min(200, Math.max(1, Number(tableCount) || 10));
 
       if (!isMockMode()) {
         // 1. Simpan profil email pemulihan dari email login asli
@@ -157,7 +162,7 @@ export default function SetupWizard() {
           console.warn('Gagal membuat profil:', profileError.message);
         }
 
-        // 2. Buat toko baru
+        // 2. Buat toko baru lengkap dengan kategori usaha & mode order meja
         const { data, error } = await supabase
           .from('stores')
           .insert([
@@ -167,6 +172,10 @@ export default function SetupWizard() {
               slug: sanitizedSlug,
               whatsapp_number: normalizedWA,
               is_active: true,
+              store_category: storeCategory || 'Umum',
+              table_ordering_enabled: Boolean(tableOrderingEnabled),
+              table_count: safeTableCount,
+              operating_hours: DEFAULT_OPERATING_HOURS,
             },
           ])
           .select()
@@ -189,6 +198,10 @@ export default function SetupWizard() {
         storeName: storeName.trim(),
         storeSlug: finalSlug,
         whatsappNumber: normalizedWA,
+        storeCategory: storeCategory || 'Umum',
+        tableOrderingEnabled: Boolean(tableOrderingEnabled),
+        tableCount: safeTableCount,
+        operatingHours: DEFAULT_OPERATING_HOURS,
       });
 
       localStorage.removeItem('tokowa-pending-wa');
@@ -287,6 +300,109 @@ export default function SetupWizard() {
                     </span>
                   )}
                 </div>
+              </div>
+
+              {/* Kategori Usaha */}
+              <div>
+                <label className="flex items-center gap-2 text-sm font-extrabold text-gray-900 mb-2">
+                  <Store className="w-4 h-4 text-primary-600" />
+                  Kategori Usaha
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-2 gap-2">
+                  {STORE_CATEGORIES.map((cat) => {
+                    const selected = storeCategory === cat;
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setStoreCategory(cat)}
+                        className={`text-left px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm font-bold transition-all flex items-center justify-between gap-2 ${
+                          selected
+                            ? 'bg-primary-50 border-primary-500 text-primary-800 ring-1 ring-primary-500 shadow-xs'
+                            : 'bg-gray-50 border-gray-200 text-gray-700 hover:border-gray-300 hover:bg-white'
+                        }`}
+                      >
+                        <span className="truncate">{cat}</span>
+                        {selected && <CheckCircle2 className="w-4 h-4 text-primary-600 shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-xs text-gray-500 mt-2 font-medium">
+                  Membantu pembeli menemukan toko Anda di halaman Explore UMKM Terdekat.
+                </p>
+              </div>
+
+              {/* Mode Order Meja QR */}
+              <div>
+                <label className="flex items-center gap-2 text-sm font-extrabold text-gray-900 mb-2">
+                  <UtensilsCrossed className="w-4 h-4 text-primary-600" />
+                  Pakai Order Meja QR?
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setTableOrderingEnabled(false)}
+                    className={`p-3.5 rounded-2xl border text-left transition-all ${
+                      !tableOrderingEnabled
+                        ? 'bg-primary-50 border-primary-500 ring-1 ring-primary-500 shadow-xs'
+                        : 'bg-gray-50 border-gray-200 hover:bg-white'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-gray-900">
+                        <ShoppingBag className="w-3.5 h-3.5 text-primary-600" />
+                        Toko Online Standar
+                      </span>
+                      {!tableOrderingEnabled && <CheckCircle2 className="w-4 h-4 text-primary-600" />}
+                    </div>
+                    <p className="text-[11px] text-gray-500 font-medium leading-relaxed">
+                      Checkout WhatsApp untuk jualan online, kirim kurir, atau ambil di toko.
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTableOrderingEnabled(true)}
+                    className={`p-3.5 rounded-2xl border text-left transition-all ${
+                      tableOrderingEnabled
+                        ? 'bg-primary-50 border-primary-500 ring-1 ring-primary-500 shadow-xs'
+                        : 'bg-gray-50 border-gray-200 hover:bg-white'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-gray-900">
+                        <UtensilsCrossed className="w-3.5 h-3.5 text-primary-600" />
+                        Ya, Pakai Order Meja QR
+                      </span>
+                      {tableOrderingEnabled && <CheckCircle2 className="w-4 h-4 text-primary-600" />}
+                    </div>
+                    <p className="text-[11px] text-gray-500 font-medium leading-relaxed">
+                      Cocok untuk kafe/kedai: pelanggan scan QR di meja dan pesan langsung.
+                    </p>
+                  </button>
+                </div>
+
+                {tableOrderingEnabled && (
+                  <div className="mt-3 p-3.5 bg-emerald-50/70 border border-emerald-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-extrabold text-emerald-950">Jumlah Meja Tersedia</p>
+                      <p className="text-[11px] text-emerald-800 font-medium">
+                        QR siap cetak untuk setiap meja langsung tersedia di menu Marketing.
+                      </p>
+                    </div>
+                    <input
+                      type="number"
+                      min={1}
+                      max={200}
+                      value={tableCount}
+                      onChange={(e) =>
+                        setTableCount(Math.min(200, Math.max(1, Number(e.target.value) || 1)))
+                      }
+                      className="w-28 px-3 py-2 bg-white border border-emerald-300 rounded-xl text-sm font-extrabold text-gray-900 text-center outline-none focus:border-primary-500"
+                    />
+                  </div>
+                )}
               </div>
             </div>
 

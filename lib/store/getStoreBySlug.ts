@@ -1,6 +1,7 @@
 import { cache } from 'react';
 import { createClient } from '../supabase/server';
 import { isSupabaseConfigured } from '../env';
+import type { DayOperatingHours } from '../operatingHours';
 
 export interface PublicStoreSummary {
   id: string;
@@ -19,6 +20,8 @@ export interface PublicStoreSummary {
   origin_city_id: number | null;
   table_ordering_enabled: boolean;
   table_count: number;
+  store_category?: string | null;
+  operating_hours?: DayOperatingHours[] | null;
 }
 
 export const getStoreBySlug = cache(
@@ -29,7 +32,7 @@ export const getStoreBySlug = cache(
     const { data, error } = await supabase
       .from('stores')
       .select(
-        'id, store_name, slug, whatsapp_number, store_description, message_template, logo_url, is_active, is_verified, theme_color, font_family, announcement_text, origin_province_id, origin_city_id, table_ordering_enabled, table_count'
+        'id, store_name, slug, whatsapp_number, store_description, message_template, logo_url, is_active, is_verified, theme_color, font_family, announcement_text, origin_province_id, origin_city_id, table_ordering_enabled, table_count, store_category, operating_hours'
       )
       .eq('slug', storeSlug)
       .maybeSingle();

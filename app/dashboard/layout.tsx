@@ -10,6 +10,7 @@ import { useSettingsStore } from '../../store/useSettingsStore';
 import { useNotificationStore } from '../../store/useNotificationStore';
 import { useFeedbackStore } from '../../store/useFeedbackStore';
 import { getSiteUrl, isMockMode, isSupabaseConfigured } from '../../lib/env';
+import { normalizeOperatingHours } from '../../lib/operatingHours';
 import NotificationBell from '../../components/NotificationBell';
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
@@ -152,6 +153,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
           storeDescription: data.store_description || '',
           whatsappNumber: data.whatsapp_number,
           isActive: data.is_active !== false,
+          isVerified: Boolean(data.is_verified),
           logoUrl: data.logo_url || '',
           themeColor: data.theme_color || '#22c55e',
           fontFamily: data.font_family || 'Inter',
@@ -166,6 +168,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
           isDiscoverable: Boolean(data.is_discoverable),
           latitude: typeof data.latitude === 'number' ? data.latitude : null,
           longitude: typeof data.longitude === 'number' ? data.longitude : null,
+          operatingHours: normalizeOperatingHours(data.operating_hours),
         });
       }
 

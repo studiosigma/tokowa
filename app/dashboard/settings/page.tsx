@@ -1,6 +1,6 @@
 "use client";
 
-import { Save, Link as LinkIcon, Image as ImageIcon, Phone, MessageSquareQuote, FileUp, Loader2, Palette, Type, Truck, Power, Store, RotateCcw, Check, Eye, UtensilsCrossed, QrCode, MapPin, Compass, ExternalLink, ShieldCheck } from 'lucide-react';
+import { Save, Link as LinkIcon, Image as ImageIcon, Phone, MessageSquareQuote, FileUp, Loader2, Palette, Type, Truck, Power, Store, RotateCcw, Check, Eye, UtensilsCrossed, QrCode, MapPin, Compass, ExternalLink, ShieldCheck, Clock } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useSettingsStore, DEFAULT_TEMPLATE } from '../../../store/useSettingsStore';
@@ -8,6 +8,11 @@ import { useAuthStore } from '../../../store/useAuthStore';
 import { useFeedbackStore } from '../../../store/useFeedbackStore';
 import { createClient } from '../../../lib/supabase/client';
 import { getSiteUrl, isMockMode, isReservedStoreSlug, normalizeWhatsAppNumber, STORE_CATEGORIES } from '../../../lib/env';
+import {
+  DEFAULT_OPERATING_HOURS,
+  OPERATING_HOURS_PRESETS,
+  normalizeOperatingHours,
+} from '../../../lib/operatingHours';
 import { sanitizeFontFamily, sanitizeHexColor } from '../../../lib/theme';
 import { compressImageFile, sanitizeStorageFileName } from '../../../lib/imageCompression';
 
@@ -64,6 +69,7 @@ export default function SettingsPage() {
             storeDescription: data.store_description || '',
             whatsappNumber: data.whatsapp_number,
             isActive: data.is_active !== false,
+            isVerified: Boolean(data.is_verified),
             logoUrl: data.logo_url || '',
             themeColor: data.theme_color || '#22c55e',
             fontFamily: data.font_family || 'Inter',
@@ -78,6 +84,7 @@ export default function SettingsPage() {
             isDiscoverable: Boolean(data.is_discoverable),
             latitude: typeof data.latitude === 'number' ? data.latitude : null,
             longitude: typeof data.longitude === 'number' ? data.longitude : null,
+            operatingHours: normalizeOperatingHours(data.operating_hours),
             checkoutClicks: settings.checkoutClicks // keep local analytics
           };
           updateSettings(mappedSettings);
@@ -251,6 +258,7 @@ export default function SettingsPage() {
           form.longitude !== null && form.longitude !== undefined && Number.isFinite(Number(form.longitude))
             ? Number(form.longitude)
             : null;
+        const normalizedHours = normalizeOperatingHours(form.operatingHours || DEFAULT_OPERATING_HOURS);
 
         const updatePayload: Record<string, any> = {
             store_name: form.storeName,
@@ -271,6 +279,7 @@ export default function SettingsPage() {
             is_discoverable: Boolean(form.isDiscoverable),
             latitude: parsedLat,
             longitude: parsedLng,
+            operating_hours: normalizedHours,
           };
         // Only include slug if it actually changed to avoid unique constraint violation
         if (sanitizedSlug !== settings.storeSlug) {
@@ -314,6 +323,7 @@ export default function SettingsPage() {
         isDiscoverable: Boolean(form.isDiscoverable),
         latitude: savedLat,
         longitude: savedLng,
+        operatingHours: normalizeOperatingHours(form.operatingHours || DEFAULT_OPERATING_HOURS),
       };
       updateSettings(updatedForm);
       setForm(updatedForm);
@@ -496,6 +506,115 @@ export default function SettingsPage() {
                       </Link>
                     </div>
                   )}
+                </div>
+              </div>
+
+              {/* Jam Operasional Toko */}
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <label className="flex items-center gap-2 text-sm font-bold text-gray-700">
+                    <div className="p-1.5 rounded bg-emerald-100 text-emerald-700">
+                      <Clock className="w-4 h-4" />
+                    </div>
+                    Jam Operasional Toko (WIB)
+                  </label>
+                  {(form.storeSlug || settings.storeSlug) && (
+                    <Link
+                      href={`/${form.storeSlug || settings.storeSlug}/hours`}
+                      target="_blank"
+                      className="inline-flex items-center gap-1 text-xs font-bold text-primary-600 hover:underline"
+                    >
+                      Lihat Halaman Jam Buka
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </Link>
+                  )}
+                </div>
+
+                <div className="bg-gray-50 border border-gray-100 p-4 rounded-2xl space-y-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mr-1">
+                      Preset Cepat:
+                    </span>
+                    {OPERATING_HOURS_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() =>
+                          setForm((prev) => ({
+                            ...prev,
+                            operatingHours: preset.schedule.map((item) => ({ ...item })),
+                          }))
+                        }
+                        className="px-3 py-1.5 bg-white border border-gray-200 hover:border-primary-400 hover:text-primary-700 rounded-xl text-xs font-bold text-gray-700 transition-colors"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="divide-y divide-gray-200/70 bg-white border border-gray-200/80 rounded-xl overflow-hidden">
+                    {normalizeOperatingHours(form.operatingHours).map((row, idx) => (
+                      <div
+                        key={row.day}
+                        className="px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                      >
+                        <div className="flex items-center justify-between sm:justify-start gap-3 min-w-[140px]">
+                          <span className="text-xs font-extrabold text-gray-800 w-16">{row.day}</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const current = normalizeOperatingHours(form.operatingHours);
+                              const updated = current.map((item, i) =>
+                                i === idx ? { ...item, is_open: !item.is_open } : item
+                              );
+                              setForm((prev) => ({ ...prev, operatingHours: updated }));
+                            }}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                              row.is_open
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : 'bg-red-50 text-red-600 border-red-200'
+                            }`}
+                          >
+                            {row.is_open ? 'Buka' : 'Libur'}
+                          </button>
+                        </div>
+
+                        {row.is_open ? (
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="time"
+                              value={row.open}
+                              onChange={(e) => {
+                                const current = normalizeOperatingHours(form.operatingHours);
+                                const updated = current.map((item, i) =>
+                                  i === idx ? { ...item, open: e.target.value || '08:00' } : item
+                                );
+                                setForm((prev) => ({ ...prev, operatingHours: updated }));
+                              }}
+                              className="px-2.5 py-1.5 text-xs font-bold text-gray-900 bg-gray-50 border border-gray-200 rounded-lg outline-none focus:border-primary-500"
+                            />
+                            <span className="text-xs font-bold text-gray-400">s/d</span>
+                            <input
+                              type="time"
+                              value={row.close}
+                              onChange={(e) => {
+                                const current = normalizeOperatingHours(form.operatingHours);
+                                const updated = current.map((item, i) =>
+                                  i === idx ? { ...item, close: e.target.value || '21:00' } : item
+                                );
+                                setForm((prev) => ({ ...prev, operatingHours: updated }));
+                              }}
+                              className="px-2.5 py-1.5 text-xs font-bold text-gray-900 bg-gray-50 border border-gray-200 rounded-lg outline-none focus:border-primary-500"
+                            />
+                          </div>
+                        ) : (
+                          <span className="text-xs font-semibold text-gray-400 italic">
+                            Tutup / Hanya terima pesan terjadwal
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </div>
 

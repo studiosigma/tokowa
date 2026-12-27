@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { DEFAULT_OPERATING_HOURS, DayOperatingHours } from '@/lib/operatingHours';
 
 interface StoreSettings {
   storeName: string;
@@ -23,6 +24,7 @@ interface StoreSettings {
   isDiscoverable?: boolean;
   latitude?: number | null;
   longitude?: number | null;
+  operatingHours?: DayOperatingHours[];
 }
 
 interface SettingsState {
@@ -66,6 +68,7 @@ export const useSettingsStore = create<SettingsState>()(
         isDiscoverable: false,
         latitude: null,
         longitude: null,
+        operatingHours: DEFAULT_OPERATING_HOURS,
       },
       updateSettings: (newSettings) => set((state) => ({
         settings: { ...state.settings, ...newSettings }

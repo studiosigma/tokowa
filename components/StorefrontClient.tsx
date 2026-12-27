@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from 'react';
-import { Plus, Minus, Image as ImageIcon, Flame, Store as StoreIcon, X, Check, LayoutDashboard, ArrowUpDown, RotateCcw, UtensilsCrossed, Layers, MessageSquare } from 'lucide-react';
+import { Plus, Minus, Image as ImageIcon, Flame, Store as StoreIcon, X, Check, LayoutDashboard, ArrowUpDown, RotateCcw, UtensilsCrossed, Layers, MessageSquare, Clock, CheckCircle2 } from 'lucide-react';
 import Countdown from 'react-countdown';
 import Link from 'next/link';
 import { useCartStore, getCartItemKey } from '../store/useCartStore';
@@ -15,6 +15,7 @@ import {
   buildCartItemKey,
   SelectedCartVariant,
 } from '../lib/variants';
+import { getTodayOperatingSummary } from '../lib/operatingHours';
 import TestimonialSlider from './TestimonialSlider';
 
 const formatRupiah = (number: number) => {
@@ -27,6 +28,7 @@ export default function StorefrontClient({ storeData, initialProducts }: { store
   const [modalSelectedVariants, setModalSelectedVariants] = useState<Record<string, SelectedCartVariant>>({});
   const [modalNote, setModalNote] = useState('');
   const [sortBy, setSortBy] = useState<'default' | 'cheapest' | 'expensive' | 'discount'>('default');
+  const [mountedClient, setMountedClient] = useState(false);
   const cartItems = useCartStore((state) => state.items);
   const addToCart = useCartStore((state) => state.addToCart);
   const decrementOrRemove = useCartStore((state) => state.decrementOrRemove);
@@ -43,6 +45,10 @@ export default function StorefrontClient({ storeData, initialProducts }: { store
   const tableOrderingEnabled = Boolean(storeData?.table_ordering_enabled);
   const activeTableNumber = storeData?.slug ? tableNumberByStore[storeData.slug] || '' : '';
   const activeOrderMode = storeData?.slug ? orderModeByStore[storeData.slug] || 'delivery' : 'delivery';
+
+  useEffect(() => {
+    setMountedClient(true);
+  }, []);
 
   useEffect(() => {
     if (!storeData?.slug) return;
@@ -150,6 +156,11 @@ export default function StorefrontClient({ storeData, initialProducts }: { store
     showToast(`${product.name} ditambahkan ke keranjang.`, 'success');
   };
 
+  const hoursSummary = useMemo(() => {
+    if (!mountedClient) return null;
+    return getTodayOperatingSummary(storeData?.operating_hours, isStoreActive);
+  }, [mountedClient, storeData?.operating_hours, isStoreActive]);
+
   const modalVariantGroups = useMemo(
     () => (selectedProduct ? normalizeVariantGroups(selectedProduct.variants) : []),
     [selectedProduct]
@@ -218,15 +229,20 @@ export default function StorefrontClient({ storeData, initialProducts }: { store
               </h1>
               
               <div className="flex flex-wrap justify-center sm:justify-start gap-2">
-                {isStoreActive ? (
-                  <span className="px-3 py-1 bg-green-50 text-green-700 text-[10px] font-black uppercase tracking-widest rounded-full border border-green-100 flex items-center gap-1.5 shadow-sm">
-                    <span className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse" />
-                    Online
-                  </span>
-                ) : (
+                {!isStoreActive ? (
                   <span className="px-3 py-1 bg-red-50 text-red-700 text-[10px] font-black uppercase tracking-widest rounded-full border border-red-200 flex items-center gap-1.5 shadow-sm">
                     <span className="w-1.5 h-1.5 bg-red-500 rounded-full" />
                     Sedang Libur
+                  </span>
+                ) : hoursSummary && !hoursSummary.isOpenNow ? (
+                  <span className="px-3 py-1 bg-amber-50 text-amber-800 text-[10px] font-black uppercase tracking-widest rounded-full border border-amber-200 flex items-center gap-1.5 shadow-sm">
+                    <span className="w-1.5 h-1.5 bg-amber-500 rounded-full" />
+                    Di Luar Jam Buka
+                  </span>
+                ) : (
+                  <span className="px-3 py-1 bg-green-50 text-green-700 text-[10px] font-black uppercase tracking-widest rounded-full border border-green-100 flex items-center gap-1.5 shadow-sm">
+                    <span className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse" />
+                    Online
                   </span>
                 )}
                 <span className="px-3 py-1 bg-primary-50 text-primary-700 text-[10px] font-black uppercase tracking-widest rounded-full border border-primary-100 shadow-sm">
@@ -239,12 +255,32 @@ export default function StorefrontClient({ storeData, initialProducts }: { store
               {storeData.store_description || 'Nikmati pengalaman belanja produk premium dengan pelayanan terbaik langsung melalui WhatsApp.'}
             </p>
             
-            <div className="mt-6 flex flex-wrap justify-center sm:justify-start gap-4">
-               <div className="flex items-center gap-2 text-xs font-bold text-gray-400 bg-gray-50 px-4 py-2 rounded-xl border border-gray-100 transition-colors hover:bg-white hover:border-primary-200 cursor-default">
-                  <svg className="w-4 h-4 text-primary-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                  Terverifikasi
-               </div>
-               <div className="flex items-center gap-2 text-xs font-bold text-gray-400 bg-gray-50 px-4 py-2 rounded-xl border border-gray-100 transition-colors hover:bg-white hover:border-primary-200 cursor-default">
+            <div className="mt-6 flex flex-wrap justify-center sm:justify-start gap-3">
+               {Boolean(storeData.is_verified) ? (
+                 <div className="flex items-center gap-1.5 text-xs font-extrabold text-blue-700 bg-blue-50 px-3.5 py-2 rounded-xl border border-blue-200 shadow-xs cursor-default">
+                    <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0" />
+                    Toko Terverifikasi
+                 </div>
+               ) : storeData.store_category ? (
+                 <div className="flex items-center gap-1.5 text-xs font-bold text-gray-600 bg-gray-50 px-3.5 py-2 rounded-xl border border-gray-200/80 cursor-default">
+                    <StoreIcon className="w-3.5 h-3.5 text-primary-600 shrink-0" />
+                    {storeData.store_category}
+                 </div>
+               ) : null}
+
+               <Link
+                 href={`/${storeData.slug}/hours`}
+                 className="flex items-center gap-1.5 text-xs font-bold text-gray-600 bg-gray-50 px-3.5 py-2 rounded-xl border border-gray-200/80 transition-colors hover:bg-white hover:border-primary-300 hover:text-primary-700"
+               >
+                  <Clock className="w-3.5 h-3.5 text-primary-600 shrink-0" />
+                  <span>
+                    {hoursSummary
+                      ? `${hoursSummary.todayDay}: ${hoursSummary.todayHoursText}`
+                      : 'Lihat Jam Operasional'}
+                  </span>
+               </Link>
+
+               <div className="flex items-center gap-2 text-xs font-bold text-gray-500 bg-gray-50 px-3.5 py-2 rounded-xl border border-gray-200/80 transition-colors hover:bg-white hover:border-primary-200 cursor-default">
                   <svg className="w-4 h-4 text-primary-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
                   Bayar via WA
                </div>

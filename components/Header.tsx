@@ -60,9 +60,11 @@ export default function Header({
             const resolvedStoreName = (mounted && storeSlug === settings.storeSlug && settings.storeName)
               ? settings.storeName
               : fetchedStore?.store_name || storeSlug.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
-            const isVerified = (mounted && storeSlug === settings.storeSlug) 
-              ? (settings as any).isVerified // Fallback if settings store not yet updated with isVerified
-              : fetchedStore?.is_verified;
+            const isVerified = initialStore
+              ? Boolean(initialStore.is_verified)
+              : fetchedStore
+                ? Boolean(fetchedStore.is_verified)
+                : mounted && storeSlug === settings.storeSlug && Boolean(settings.isVerified);
 
             return (
               <div className="flex-shrink-0 flex items-center">
