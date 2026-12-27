@@ -10,12 +10,13 @@ import {
   Store,
   Download,
   QrCode,
-  Truck,
   Zap,
   ChevronDown,
   Compass,
   LayoutDashboard,
   Clock,
+  SlidersHorizontal,
+  MapPin,
 } from 'lucide-react';
 import { useAuthStore } from '../store/useAuthStore';
 import { getVisitedStores, VisitedStoreRecord } from '../lib/customerActivity';
@@ -23,19 +24,27 @@ import { getVisitedStores, VisitedStoreRecord } from '../lib/customerActivity';
 const faqs = [
   {
     q: 'Apakah TokoWA benar-benar gratis dan tanpa komisi?',
-    a: 'Ya. Anda bisa membuat toko, mengunggah katalog produk, dan menerima pesanan langsung ke WhatsApp tanpa potongan komisi per transaksi.',
+    a: 'Ya. Anda bisa membuat toko, mengunggah katalog lengkap dengan varian menu, dan menerima pesanan langsung ke WhatsApp tanpa potongan komisi per transaksi.',
+  },
+  {
+    q: 'Apakah pembeli wajib daftar akun atau login untuk memesan?',
+    a: 'Tidak perlu. Pembeli cukup membuka link etalase Anda atau memindai QR Code meja dari browser HP, memilih menu beserta varian dan catatan, lalu mengirim order ke WhatsApp.',
+  },
+  {
+    q: 'Apakah cocok untuk kafe, kedai kuliner, maupun toko online biasa?',
+    a: 'Sangat cocok. Tersedia mode Order Meja QR untuk pelanggan makan di tempat (?meja=XX) sekaligus mode belanja online standar dengan estimasi ongkir per kilogram.',
   },
   {
     q: 'Pembayaran dari pembeli masuk ke mana?',
-    a: 'Pembayaran langsung diurus antara Anda dan pembeli melalui WhatsApp (transfer bank, QRIS toko Anda sendiri, atau COD). TokoWA tidak menahan dana penjualan.',
+    a: 'Pembayaran langsung diurus antara Anda dan pembeli melalui WhatsApp (transfer bank, QRIS toko Anda sendiri, bayar di kasir, atau COD). TokoWA tidak menahan dana penjualan.',
   },
   {
     q: 'Apakah harus punya laptop untuk mengelola toko?',
-    a: 'Tidak harus. Seluruh fitur dashboard—dari tambah produk, atur stok +/-, hingga cek rekap order—dirancang nyaman dipakai lewat browser HP maupun aplikasi PWA.',
+    a: 'Tidak harus. Seluruh fitur dashboard—mulai dari atur stok + / -, varian harga, jam operasional, cetak QR meja, hingga rekap order—nyaman dipakai dari HP maupun laptop.',
   },
   {
     q: 'Bagaimana kalau saya sudah punya banyak produk di marketplace?',
-    a: 'Anda bisa memanfaatkan fitur Impor Excel (.xlsx) untuk memasukkan banyak produk sekaligus tanpa perlu mengetik ulang satu per satu.',
+    a: 'Anda dapat memanfaatkan fitur Impor Excel (.xlsx) untuk memasukkan banyak produk sekaligus, lalu mengaturnya atau mengekspor katalog ke PDF siap bagikan.',
   },
 ];
 
@@ -127,7 +136,7 @@ export default function LandingPage() {
           <div className="max-w-3xl mx-auto text-center">
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-50 text-emerald-800 font-bold text-xs mb-6 border border-emerald-200">
               <MessageCircle className="w-3.5 h-3.5 text-[#25D366]" />
-              Katalog Online + Order Masuk ke WhatsApp • 0% Komisi
+              Jualan Online, Order Meja QR &amp; Explore UMKM • 0% Komisi
             </div>
 
             <h1 className="text-3xl sm:text-5xl md:text-6xl font-extrabold text-gray-900 tracking-tight leading-[1.12] mb-5">
@@ -136,7 +145,7 @@ export default function LandingPage() {
             </h1>
 
             <p className="text-base sm:text-lg text-gray-600 font-medium leading-relaxed max-w-2xl mx-auto mb-8">
-              Pelanggan pilih produk, cek estimasi ongkir, dan tekan checkout dari link toko Anda. Rincian pesanan langsung masuk rapi ke WhatsApp Anda tanpa potongan biaya admin.
+              Pelanggan pilih produk lengkap dengan varian &amp; catatan per menu, cek estimasi ongkir atau scan QR meja, lalu kirim pesanan rapi ke WhatsApp Anda tanpa biaya komisi.
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 max-w-2xl mx-auto text-left mb-6">
@@ -213,13 +222,13 @@ export default function LandingPage() {
 
             <div className="mt-7 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs sm:text-sm font-semibold text-gray-500">
               <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-primary-600" /> Gratis tanpa biaya bulanan
+                <CheckCircle2 className="w-4 h-4 text-primary-600" /> Gratis &amp; 0% komisi transaksi
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-primary-600" /> Pembayaran langsung ke rekening Anda
+                <CheckCircle2 className="w-4 h-4 text-primary-600" /> Mendukung kirim paket &amp; QR Order Meja
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-primary-600" /> Bisa dikelola lewat HP
+                <CheckCircle2 className="w-4 h-4 text-primary-600" /> Pembeli pesan tanpa wajib login
               </span>
             </div>
           </div>
@@ -277,18 +286,18 @@ export default function LandingPage() {
           {[
             {
               step: '01',
-              title: 'Daftarkan Nama Toko & Nomor WA',
-              desc: 'Isi email, nomor WhatsApp aktif toko, dan pilih nama link toko Anda seperti tokowa.id/nama-toko.',
+              title: 'Atur Profil, Kategori & Mode Usaha',
+              desc: 'Isi nama toko, link etalase Anda, nomor WhatsApp aktif, pilih kategori usaha, lalu tentukan apakah memakai Order Meja QR.',
             },
             {
               step: '02',
-              title: 'Masukkan Produk & Atur Stok',
-              desc: 'Tambahkan produk satu per satu atau impor massal lewat Excel. Stok bisa diubah cepat dengan tombol + / -.',
+              title: 'Upload Produk, Varian & Jadwal Buka',
+              desc: 'Tambahkan produk atau impor via Excel, pasang pilihan varian (Ukuran/Gula/Dressing), harga Flash Sale, serta jam operasional WIB.',
             },
             {
               step: '03',
-              title: 'Bagikan Link di Bio & Terima Order',
-              desc: 'Taruh link di bio Instagram, TikTok, profil WA, atau cetak QR Code untuk ditempel di meja kasir dan paket.',
+              title: 'Bagikan Link, Cetak QR & Terima Order',
+              desc: 'Bagikan link ke bio IG/status WA, cetak kartu QR meja/katalog PDF, dan tampilkan toko Anda di direktori Explore UMKM Terdekat.',
             },
           ].map((item) => (
             <div key={item.step} className="bg-gray-50 rounded-2xl p-6 sm:p-7 border border-gray-100">
@@ -339,9 +348,9 @@ export default function LandingPage() {
 
             <ul className="space-y-3 mb-7">
               {[
-                'Tambah produk satuan atau impor daftar barang lewat file Excel',
-                'Ubah stok cepat pakai tombol + / - dan pasang harga flash sale',
-                'Atur status Buka atau Libur serta salin link etalase sekali klik',
+                'Kelola produk, opsi varian harga, stok + / -, dan promo Flash Sale dalam satu layar',
+                'Aktifkan Mode Order Meja QR siap cetak (PDF) maupun Explore UMKM Terdekat by GPS',
+                'Atur jam operasional WIB, kode kupon promo, katalog PDF, dan pantau riwayat order masuk',
               ].map((item) => (
                 <li key={item} className="flex items-start gap-2.5 text-sm text-gray-700 font-semibold">
                   <CheckCircle2 className="w-4 h-4 text-primary-600 shrink-0 mt-0.5" />
@@ -351,10 +360,10 @@ export default function LandingPage() {
             </ul>
 
             <Link
-              href="/login"
+              href={sellerHref}
               className="inline-flex items-center gap-2 px-5 py-3 bg-gray-900 hover:bg-gray-800 text-white rounded-xl font-bold text-sm transition-colors"
             >
-              Masuk ke Dashboard <ArrowRight className="w-4 h-4" />
+              {isSellerLoggedIn ? 'Buka Dashboard Toko' : 'Masuk ke Dashboard'} <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
         </div>
@@ -365,44 +374,44 @@ export default function LandingPage() {
         <div className="max-w-6xl mx-auto">
           <div className="max-w-2xl mb-12">
             <p className="text-xs font-extrabold uppercase tracking-wider text-primary-600 mb-2">
-              Fitur Utama Merchant
+              Fitur Lengkap TokoWA
             </p>
             <h2 className="text-2xl sm:text-4xl font-extrabold text-gray-900 tracking-tight">
-              Dirancang untuk alur jualan UMKM Indonesia sehari-hari.
+              Satu platform untuk jualan online, kafe &amp; kedai kuliner, hingga pencarian pelanggan sekitar.
             </h2>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {[
               {
-                icon: ShoppingBag,
-                title: 'Keranjang Belanja & Promo',
-                desc: 'Pembeli bisa memilih banyak varian, memasukkan kode kupon diskon, dan melihat total belanja sebelum kirim pesan.',
-              },
-              {
-                icon: Truck,
-                title: 'Estimasi Ongkir Otomatis',
-                desc: 'Tentukan kota asal toko Anda agar ongkos kirim per kilogram otomatis dihitung saat pembeli mengisi tujuan pengiriman.',
-              },
-              {
-                icon: Download,
-                title: 'Impor & Export Excel (.xlsx)',
-                desc: 'Pindahkan daftar produk dari file Excel tanpa input manual, serta unduh rekap klik order ke Excel kapan saja.',
-              },
-              {
-                icon: Zap,
-                title: 'Harga Flash Sale & Stok Cepat',
-                desc: 'Pasang harga promo dengan batas waktu, serta kurangi atau tambah stok produk langsung dari daftar tanpa buka edit.',
+                icon: SlidersHorizontal,
+                title: 'Varian Menu & Catatan Per Item',
+                desc: 'Pembeli bisa memilih ukuran cup/pakaian, tingkat gula, level es, atau dressing beserta catatan khusus sebelum masuk keranjang.',
               },
               {
                 icon: QrCode,
-                title: 'QR Code & Katalog PDF',
-                desc: 'Unduh QR Code berlogo toko untuk kemasan paket atau cetak katalog produk dalam format PDF untuk dibagikan ke grup WA.',
+                title: 'Self-Order QR Meja (Dine-In)',
+                desc: 'Cetak kartu QR bernomor meja dalam format PDF siap potong. Pelanggan scan di meja lalu checkout ke WhatsApp tanpa isi alamat ongkir.',
               },
               {
-                icon: MessageCircle,
-                title: 'Template Chat & Testimoni',
-                desc: 'Ubah format pesan pesanan sesuai kebutuhan Anda dan tampilkan ulasan chat pelanggan di halaman depan toko.',
+                icon: MapPin,
+                title: 'Explore Toko UMKM Terdekat',
+                desc: 'Pelanggan sekitar bisa menemukan toko Anda lewat radius GPS (3–10 km), kota, dan kategori usaha, lengkap dengan Toko Favorit & Riwayat Order.',
+              },
+              {
+                icon: ShoppingBag,
+                title: 'Keranjang, Kupon & Estimasi Ongkir',
+                desc: 'Mendukung kode kupon diskon toko (persen/nominal), cek ongkos kirim otomatis per kg, serta jam operasional toko dinamis (WIB).',
+              },
+              {
+                icon: Download,
+                title: 'Katalog PDF & Impor/Export Excel',
+                desc: 'Impor massal daftar barang dari .xlsx, cetak katalog PDF 2 kolom siap bagikan ke grup WA, dan unduh rekap order ke Excel.',
+              },
+              {
+                icon: Zap,
+                title: 'Flash Sale, Stok Cepat & Template WA',
+                desc: 'Atur harga promo ber-timer, tambah/kurangi stok instan, tampilkan testimoni pelanggan, dan sesuaikan format pesan order WhatsApp.',
               },
             ].map((feat) => {
               const Icon = feat.icon;
@@ -473,12 +482,21 @@ export default function LandingPage() {
           <p className="text-sm sm:text-base text-gray-300 max-w-xl mx-auto mb-7 font-medium">
             Buat etalase toko Anda hari ini dan bagikan tautannya ke pelanggan tetap maupun media sosial.
           </p>
-          <Link
-            href="/login"
-            className="inline-flex items-center justify-center gap-2 px-7 py-3.5 bg-[#25D366] hover:bg-[#16A34A] text-white rounded-xl font-extrabold text-sm sm:text-base transition-colors"
-          >
-            Buat Toko Gratis Sekarang <ArrowRight className="w-4 h-4" />
-          </Link>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+            <Link
+              href={sellerHref}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 bg-[#25D366] hover:bg-[#16A34A] text-white rounded-xl font-extrabold text-sm sm:text-base transition-colors"
+            >
+              {isSellerLoggedIn ? 'Buka Dashboard Toko' : 'Buat Toko Gratis Sekarang'} <ArrowRight className="w-4 h-4" />
+            </Link>
+            <Link
+              href="/explore"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-white/10 hover:bg-white/20 text-white border border-white/15 rounded-xl font-bold text-sm sm:text-base transition-colors"
+            >
+              <Compass className="w-4 h-4" />
+              Jelajahi Toko Terdekat
+            </Link>
+          </div>
         </div>
       </section>
 
