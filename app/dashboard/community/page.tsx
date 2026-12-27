@@ -1,215 +1,388 @@
 "use client";
 
-import { useState } from 'react';
-import { 
-  MessageCircle, 
-  Users, 
-  Zap, 
-  ShieldCheck, 
-  Heart, 
-  TrendingUp, 
-  Sparkles,
+import { useState, useEffect, useMemo } from 'react';
+import Link from 'next/link';
+import {
+  MessageCircle,
+  Users,
+  ShieldCheck,
   ChevronDown,
-  Gift,
-  Award,
-  X
+  X,
+  Copy,
+  Check,
+  Share2,
+  QrCode,
+  SlidersHorizontal,
+  MapPin,
+  Bell,
+  ArrowRight,
+  ExternalLink,
 } from 'lucide-react';
+import { createClient } from '../../../lib/supabase/client';
+import { useSettingsStore } from '../../../store/useSettingsStore';
+import { useFeedbackStore } from '../../../store/useFeedbackStore';
+import { getSiteUrl, isMockMode } from '../../../lib/env';
 
-const stats = [
-  { label: 'Member Aktif', value: '850+', icon: Users, color: 'text-blue-500', bg: 'bg-blue-50' },
-  { label: 'Tips Dibagikan', value: '2.4k', icon: TrendingUp, color: 'text-green-500', bg: 'bg-green-50' },
-  { label: 'Event Bulanan', value: '4+', icon: Award, color: 'text-purple-500', bg: 'bg-purple-50' },
-];
+interface AnnouncementItem {
+  id: string;
+  content: string;
+  created_at: string;
+}
 
-const faqs = [
+const COMMUNITY_LINK = 'https://chat.whatsapp.com/HIVUdeJLBR5G0uVRLpqhPF';
+
+const FAQS = [
   {
-    question: 'Apakah grup ini gratis?',
-    answer: 'Ya! Komunitas TokoWA 100% gratis untuk seluruh merchant yang sudah mendaftar dan menggunakan platform kami.'
+    question: 'Apakah grup komunitas ini gratis?',
+    answer:
+      'Ya. Grup komunitas WhatsApp TokoWA gratis untuk seluruh merchant yang sudah mendaftar.',
   },
   {
-    question: 'Siapa saja yang ada di dalam grup?',
-    answer: 'Grup ini berisi sesama seller, mentor bisnis, dan juga tim internal TokoWA yang siap membantu kendala teknis Anda.'
+    question: 'Apa saja yang dibahas di dalam grup?',
+    answer:
+      'Diskusi kendala pengaturan toko, berbagi pengalaman antar pemilik UMKM, informasi update fitur baru, serta sesi rutin promosi produk tiap Jumat Berkah.',
   },
   {
-    question: 'Bolehkah saya promosi produk di grup?',
-    answer: 'Tentu! Kami memiliki sesi khusus "Jumat Berkah" di mana semua member dipersilakan mempromosikan produk mereka untuk saling melariskan.'
-  }
+    question: 'Apakah boleh mempromosikan link etalase toko di grup?',
+    answer:
+      'Boleh pada jadwal sesi promosi Jumat Berkah yang diumumkan admin grup agar chat harian tetap kondusif untuk tanya jawab dan diskusi.',
+  },
 ];
 
 export default function CommunityPage() {
+  const supabase = createClient();
+  const { settings } = useSettingsStore();
+  const { showToast } = useFeedbackStore();
+
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [showRulesModal, setShowRulesModal] = useState(false);
-  const communityLink = "https://chat.whatsapp.com/HIVUdeJLBR5G0uVRLpqhPF";
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
+  const [siteUrl, setSiteUrl] = useState('https://tokowa-cyan.vercel.app');
+
+  useEffect(() => {
+    setSiteUrl(getSiteUrl());
+
+    const fetchAnnouncements = async () => {
+      if (isMockMode()) return;
+      const { data } = await supabase
+        .from('announcements')
+        .select('id, content, created_at')
+        .eq('is_active', true)
+        .order('created_at', { ascending: false })
+        .limit(3);
+
+      if (data) setAnnouncements(data as AnnouncementItem[]);
+    };
+    fetchAnnouncements();
+  }, [supabase]);
+
+  const storeName = settings.storeName && settings.storeName !== 'Mock Store'
+    ? settings.storeName
+    : 'Toko Kami';
+  const storeSlug = settings.storeSlug && settings.storeSlug !== 'demo-toko'
+    ? settings.storeSlug
+    : 'toko-anda';
+  const storeLink = `${siteUrl}/${storeSlug}`;
+
+  const copyTemplates = useMemo(
+    () => [
+      {
+        id: 'broadcast-katalog',
+        title: 'Broadcast Pelanggan Lama',
+        desc: 'Cocok dikirim ke kontak WA pelanggan yang sudah pernah beli sebelumnya.',
+        text: `Halo Kak, katalog terbaru ${storeName} sudah bisa dilihat langsung di sini ya:\n${storeLink}\n\nPraktis tinggal pilih menu, atur varian/catatan, dan order otomatis masuk ke WhatsApp kami. Terima kasih!`,
+      },
+      {
+        id: 'status-wa',
+        title: 'Caption Status WA & Instagram',
+        desc: 'Caption singkat untuk story harian agar pembeli langsung klik link etalase.',
+        text: `Lagi buka order hari ini di ${storeName}! Cek menu lengkap beserta stok terbaru di:\n${storeLink}\n\nPesan tanpa antre, langsung terhubung ke WhatsApp.`,
+      },
+      {
+        id: 'meja-qr',
+        title: 'Promo Order Meja / Kedai',
+        desc: 'Untuk usaha kuliner yang mengaktifkan QR Meja agar pelanggan pesan mandiri.',
+        text: `Pesan menu ${storeName} sekarang makin cepat! Tinggal scan QR di meja atau buka:\n${storeLink}\n\nPilih ukuran & catatan pesanan sesuai selera, lalu kirim ke kasir via WA.`,
+      },
+    ],
+    [storeName, storeLink]
+  );
+
+  const handleCopyText = (id: string, text: string, label: string) => {
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      navigator.clipboard.writeText(text);
+    }
+    setCopiedId(id);
+    showToast(`${label} disalin ke clipboard.`, 'success');
+    setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 2000);
+  };
 
   return (
-    <div className="max-w-5xl mx-auto space-y-12 pb-10">
-      {/* Header Section */}
-      <div className="text-center max-w-2xl mx-auto pt-8">
-        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary-50 text-primary-600 font-black text-[10px] uppercase tracking-widest mb-6 border border-primary-100">
-          <Sparkles className="w-3.5 h-3.5" />
-          Eksklusif Merchant TokoWA
-        </div>
-        <h1 className="text-4xl md:text-5xl font-black text-gray-900 tracking-tight mb-4">
-          Lebih Cepat Sukses <br />
-          <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary-600 to-emerald-500">
-            Jualan Bareng-Bareng
-          </span>
-        </h1>
-        <p className="text-gray-500 text-lg font-medium leading-relaxed">
-          Tinggalkan cara lama berjuang sendirian. Bergabunglah dengan ratusan pebisnis online lainnya, bagikan strategi, dan tingkatkan omzet toko Anda.
-        </p>
-      </div>
-
-      {/* Stats Row */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {stats.map((stat, idx) => {
-          const Icon = stat.icon;
-          return (
-            <div key={idx} className="bg-white border border-gray-100 rounded-3xl p-6 flex items-center gap-5 shadow-sm hover:shadow-md transition-shadow">
-              <div className={`w-14 h-14 rounded-2xl flex items-center justify-center ${stat.bg}`}>
-                <Icon className={`w-7 h-7 ${stat.color}`} />
-              </div>
-              <div>
-                <p className="text-3xl font-black text-gray-900 tracking-tight">{stat.value}</p>
-                <p className="text-xs font-bold text-gray-400 uppercase tracking-wider">{stat.label}</p>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Main CTA Card */}
-      <div className="relative bg-gradient-to-br from-gray-900 to-black rounded-[2.5rem] p-8 md:p-12 overflow-hidden shadow-2xl flex flex-col md:flex-row items-center gap-8 md:gap-12">
-        {/* Abstract Background Elements */}
-        <div className="absolute top-0 right-0 w-64 h-64 bg-primary-500/20 rounded-full blur-[80px] -mr-20 -mt-20 pointer-events-none"></div>
-        <div className="absolute bottom-0 left-0 w-64 h-64 bg-blue-500/20 rounded-full blur-[80px] -ml-20 -mb-20 pointer-events-none"></div>
-
-        <div className="relative z-10 flex-1 text-center md:text-left">
-          <h2 className="text-3xl font-black text-white mb-4 tracking-tight">
-            Grup WhatsApp Premium
-          </h2>
-          <p className="text-gray-400 text-sm md:text-base leading-relaxed mb-8 max-w-lg mx-auto md:mx-0">
-            Dapatkan update fitur lebih awal, akses ke mentor bisnis, template copywriting, dan relasi supplier tangan pertama. Semua langsung di genggaman Anda.
+    <div className="max-w-5xl mx-auto space-y-8 pb-10">
+      {/* Header matching TokoWA Merchant UI */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">
+            Komunitas Merchant TokoWA
+          </h1>
+          <p className="text-sm text-gray-500 mt-1 font-medium">
+            Wadah diskusi antar pemilik usaha, info pembaruan fitur, dan materi promosi siap pakai.
           </p>
-          <div className="flex flex-col sm:flex-row gap-4 justify-center md:justify-start">
-            <a 
-              href={communityLink}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-2 px-8 py-4 bg-[#25D366] hover:bg-[#16A34A] text-white rounded-2xl font-black text-sm uppercase tracking-widest transition-all shadow-lg shadow-primary-500/30 active:scale-95 group"
-            >
-              <MessageCircle className="w-5 h-5 group-hover:scale-110 transition-transform" />
-              Gabung Grup WA
-            </a>
-            <button 
-              type="button"
-              onClick={() => setShowRulesModal(true)}
-              className="inline-flex items-center justify-center gap-2 px-8 py-4 bg-white/10 hover:bg-white/20 text-white rounded-2xl font-bold text-sm transition-all backdrop-blur-sm border border-white/10"
-            >
-              Lihat Aturan Grup
-            </button>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowRulesModal(true)}
+          className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-gray-200 text-gray-700 hover:border-primary-300 hover:text-primary-700 rounded-xl font-bold text-xs sm:text-sm transition-colors self-start sm:self-auto"
+        >
+          <ShieldCheck className="w-4 h-4 text-primary-600" />
+          Tata Tertib Grup
+        </button>
+      </div>
+
+      {/* Main WhatsApp Community Card */}
+      <div className="bg-white border border-gray-200 rounded-3xl p-6 sm:p-8 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-6">
+        <div className="space-y-3 max-w-2xl">
+          <div className="inline-flex items-center gap-2 text-xs font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-xl">
+            <Users className="w-3.5 h-3.5" />
+            Grup WhatsApp Resmi Merchant
           </div>
+          <h2 className="text-xl sm:text-2xl font-extrabold text-gray-900 tracking-tight">
+            Diskusi Langsung &amp; Saling Dukung Sesama UMKM
+          </h2>
+          <p className="text-sm text-gray-600 font-medium leading-relaxed">
+            Bergabung ke grup WhatsApp untuk bertanya kendala penggunaan dashboard, mendapatkan pengumuman rilis fitur terbaru TokoWA, dan ikut sesi promosi mingguan setiap Jumat Berkah.
+          </p>
         </div>
 
-        {/* Floating Icons Graphic */}
-        <div className="relative z-10 w-full md:w-auto flex justify-center">
-          <div className="relative w-48 h-48">
-            <div className="absolute inset-0 bg-primary-500/20 rounded-full blur-2xl animate-pulse"></div>
-            <div className="absolute top-0 right-0 w-16 h-16 bg-white/10 backdrop-blur-md rounded-2xl border border-white/20 flex items-center justify-center shadow-2xl animate-bounce" style={{ animationDelay: '0ms', animationDuration: '3s' }}>
-              <Heart className="w-8 h-8 text-red-400 fill-red-400/20" />
-            </div>
-            <div className="absolute bottom-4 left-0 w-20 h-20 bg-white/10 backdrop-blur-md rounded-3xl border border-white/20 flex items-center justify-center shadow-2xl animate-bounce" style={{ animationDelay: '500ms', animationDuration: '4s' }}>
-              <Zap className="w-10 h-10 text-amber-400 fill-amber-400/20" />
-            </div>
-            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-24 h-24 bg-primary-500 rounded-[2rem] border-4 border-gray-900 flex items-center justify-center shadow-2xl z-20">
-              <MessageCircle className="w-12 h-12 text-white fill-white/20" />
-            </div>
-          </div>
+        <div className="flex flex-col sm:flex-row md:flex-col gap-2.5 shrink-0">
+          <a
+            href={COMMUNITY_LINK}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-[#25D366] hover:bg-[#16A34A] text-white rounded-xl font-extrabold text-sm shadow-sm transition-colors"
+          >
+            <MessageCircle className="w-4 h-4" />
+            Gabung Grup WA
+            <ExternalLink className="w-3.5 h-3.5 opacity-80" />
+          </a>
+          <button
+            type="button"
+            onClick={() => handleCopyText('group-link', COMMUNITY_LINK, 'Link grup WA')}
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-gray-50 hover:bg-gray-100 border border-gray-200 text-gray-700 rounded-xl font-bold text-xs transition-colors"
+          >
+            {copiedId === 'group-link' ? (
+              <Check className="w-3.5 h-3.5 text-primary-600" />
+            ) : (
+              <Copy className="w-3.5 h-3.5" />
+            )}
+            {copiedId === 'group-link' ? 'Link Tersalin' : 'Salin Link Grup'}
+          </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 pt-8">
-        {/* Benefits List */}
-        <div>
-          <h3 className="text-2xl font-black text-gray-900 mb-8 tracking-tight">Kenapa Harus Gabung?</h3>
-          <div className="space-y-4">
-             {[
-               { icon: Zap, title: 'Update Kilat & Beta Access', desc: 'Jadilah yang pertama mencoba fitur AI dan otomasi terbaru dari TokoWA sebelum rilis ke publik.', color: 'text-amber-500', bg: 'bg-amber-50' },
-               { icon: ShieldCheck, title: 'Sharing Supplier Terpercaya', desc: 'Temukan relasi supplier tangan pertama dari sesama member komunitas dengan review jujur.', color: 'text-blue-500', bg: 'bg-blue-50' },
-               { icon: Gift, title: 'Bagi-Bagi Template & Aset', desc: 'Dapatkan template copywriting gratis, preset desain, hingga strategi pricing yang terbukti works.', color: 'text-purple-500', bg: 'bg-purple-50' },
-             ].map((benefit, i) => (
-               <div key={i} className="bg-white border border-gray-100 p-6 rounded-3xl shadow-sm flex gap-5 hover:border-primary-200 transition-all hover:shadow-md group">
-                  <div className={`${benefit.bg} p-4 rounded-2xl shrink-0 h-fit transition-transform group-hover:scale-110`}>
-                     <benefit.icon className={`w-6 h-6 ${benefit.color}`} />
-                  </div>
-                  <div>
-                    <h4 className="font-extrabold text-gray-900 mb-1">{benefit.title}</h4>
-                    <p className="text-sm text-gray-500 font-medium leading-relaxed">{benefit.desc}</p>
-                  </div>
-               </div>
-             ))}
-          </div>
-        </div>
-
-        {/* FAQ Section */}
-        <div>
-          <h3 className="text-2xl font-black text-gray-900 mb-8 tracking-tight">Pertanyaan Populer</h3>
-          <div className="space-y-3">
-            {faqs.map((faq, i) => (
-              <div key={i} className={`bg-white border rounded-3xl transition-all duration-300 overflow-hidden ${openFaq === i ? 'border-primary-500 shadow-md ring-4 ring-primary-50' : 'border-gray-100 shadow-sm hover:border-gray-300'}`}>
-                <button 
-                  className="w-full text-left px-6 py-5 flex items-center justify-between"
-                  onClick={() => setOpenFaq(openFaq === i ? null : i)}
-                >
-                  <span className="font-bold text-gray-900 pr-4">{faq.question}</span>
-                  <ChevronDown className={`w-5 h-5 text-gray-400 transition-transform duration-300 shrink-0 ${openFaq === i ? 'rotate-180 text-primary-500' : ''}`} />
-                </button>
-                <div className={`px-6 transition-all duration-300 ease-in-out ${openFaq === i ? 'pb-5 max-h-40 opacity-100' : 'max-h-0 opacity-0 pb-0'}`}>
-                  <p className="text-sm text-gray-500 font-medium leading-relaxed">
-                    {faq.answer}
-                  </p>
-                </div>
+      {/* Live Announcements from Platform DB (Only shown if active announcements exist) */}
+      {announcements.length > 0 && (
+        <section className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-5 space-y-3">
+          <h2 className="text-sm font-extrabold text-emerald-950 flex items-center gap-2">
+            <Bell className="w-4 h-4 text-primary-600" />
+            Pengumuman Terbaru dari Tim TokoWA
+          </h2>
+          <div className="space-y-2">
+            {announcements.map((item) => (
+              <div
+                key={item.id}
+                className="bg-white border border-emerald-100 rounded-xl px-4 py-3 text-sm text-gray-800 font-medium flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+              >
+                <span>{item.content}</span>
+                <span className="text-[11px] font-bold text-gray-400 shrink-0">
+                  {new Date(item.created_at).toLocaleDateString('id-ID', {
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                  })}
+                </span>
               </div>
             ))}
           </div>
-          
-          <div className="mt-6 bg-emerald-50 border border-emerald-100 rounded-3xl p-6 flex items-start gap-4">
-             <MessageCircle className="w-6 h-6 text-[#16A34A] shrink-0 mt-0.5" />
-             <div>
-               <h4 className="font-bold text-emerald-950 text-sm mb-1">Butuh Bantuan Teknis Khusus?</h4>
-               <p className="text-xs text-emerald-800 font-medium mb-3">Tim support kami siap membantu masalah spesifik toko Anda.</p>
-               <a
-                 href={communityLink}
-                 target="_blank"
-                 rel="noopener noreferrer"
-                 className="inline-block text-[10px] font-black uppercase tracking-widest text-emerald-800 bg-white border border-emerald-200 px-4 py-2 rounded-xl hover:bg-emerald-100 transition-colors shadow-sm"
-               >
-                 Hubungi CS via Grup
-               </a>
-             </div>
+        </section>
+      )}
+
+      {/* Practical Ready-to-Use Broadcast Templates */}
+      <section className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+          <div>
+            <h2 className="text-lg sm:text-xl font-extrabold text-gray-900 tracking-tight">
+              Template Promosi Siap Pakai ({storeName})
+            </h2>
+            <p className="text-xs sm:text-sm text-gray-500 font-medium">
+              Teks otomatis memuat link toko Anda (<span className="font-bold text-primary-700">{storeLink}</span>) agar siap disalin ke Status WA atau grup pelanggan.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {copyTemplates.map((tpl) => {
+            const isCopied = copiedId === tpl.id;
+            return (
+              <div
+                key={tpl.id}
+                className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm flex flex-col justify-between gap-4"
+              >
+                <div className="space-y-2.5">
+                  <h3 className="font-extrabold text-gray-900 text-sm sm:text-base">{tpl.title}</h3>
+                  <p className="text-xs text-gray-500 font-medium">{tpl.desc}</p>
+                  <div className="bg-gray-50 border border-gray-100 rounded-xl p-3 text-xs text-gray-700 font-medium whitespace-pre-line leading-relaxed">
+                    {tpl.text}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 pt-2 border-t border-gray-100">
+                  <button
+                    type="button"
+                    onClick={() => handleCopyText(tpl.id, tpl.text, tpl.title)}
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-xl text-xs font-bold transition-colors"
+                  >
+                    {isCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    {isCopied ? 'Tersalin' : 'Salin Teks'}
+                  </button>
+                  <a
+                    href={`https://wa.me/?text=${encodeURIComponent(tpl.text)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-bold transition-colors"
+                    title="Bagikan langsung via WhatsApp"
+                  >
+                    <Share2 className="w-3.5 h-3.5" />
+                    WA
+                  </a>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Bottom 2-Col: Checklist Optimasi + FAQ */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="bg-white border border-gray-100 rounded-2xl p-6 shadow-sm space-y-4">
+          <h2 className="text-lg font-extrabold text-gray-900">Langkah Cepat Tingkatkan Order</h2>
+          <div className="space-y-3">
+            {[
+              {
+                icon: SlidersHorizontal,
+                title: 'Tambahkan Varian & Catatan Menu',
+                desc: 'Berikan opsi Ukuran, Tingkat Gula, atau Dressing di menu Produk agar pembeli lebih nyaman memesan.',
+                href: '/dashboard/products',
+                cta: 'Atur Produk',
+              },
+              {
+                icon: QrCode,
+                title: 'Unduh Katalog PDF & Kartu QR Meja',
+                desc: 'Bagikan katalog 2 kolom ke grup WA atau cetak kartu QR meja bernomor untuk pelanggan dine-in.',
+                href: '/dashboard/marketing',
+                cta: 'Buka Marketing',
+              },
+              {
+                icon: MapPin,
+                title: 'Aktifkan Lokasi di Explore UMKM',
+                desc: 'Atur kategori usaha, jam operasional, dan koordinat GPS di Pengaturan agar pembeli sekitar mudah menemukan toko Anda.',
+                href: '/dashboard/settings',
+                cta: 'Atur Pengaturan',
+              },
+            ].map((guide) => {
+              const Icon = guide.icon;
+              return (
+                <Link
+                  key={guide.title}
+                  href={guide.href}
+                  className="flex items-start gap-3.5 p-3.5 rounded-xl border border-gray-100 bg-gray-50/70 hover:bg-white hover:border-primary-200 transition-all group"
+                >
+                  <div className="w-9 h-9 rounded-xl bg-primary-50 text-primary-600 flex items-center justify-center shrink-0">
+                    <Icon className="w-4 h-4" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-extrabold text-sm text-gray-900 group-hover:text-primary-700">
+                      {guide.title}
+                    </p>
+                    <p className="text-xs text-gray-500 font-medium mt-0.5 leading-relaxed">
+                      {guide.desc}
+                    </p>
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-xs font-extrabold text-primary-600 shrink-0 self-center">
+                    {guide.cta}
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="bg-white border border-gray-100 rounded-2xl p-6 shadow-sm space-y-4">
+          <h2 className="text-lg font-extrabold text-gray-900">Tanya Jawab Komunitas</h2>
+          <div className="space-y-2.5">
+            {FAQS.map((faq, i) => {
+              const isOpen = openFaq === i;
+              return (
+                <div
+                  key={faq.question}
+                  className={`border rounded-xl transition-colors ${
+                    isOpen ? 'border-primary-300 bg-primary-50/20' : 'border-gray-200 bg-white'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    className="w-full text-left px-4 py-3.5 flex items-center justify-between gap-3"
+                    onClick={() => setOpenFaq(isOpen ? null : i)}
+                  >
+                    <span className="font-bold text-sm text-gray-900">{faq.question}</span>
+                    <ChevronDown
+                      className={`w-4 h-4 text-gray-400 shrink-0 transition-transform ${
+                        isOpen ? 'rotate-180 text-primary-600' : ''
+                      }`}
+                    />
+                  </button>
+                  {isOpen && (
+                    <p className="px-4 pb-3.5 text-xs sm:text-sm text-gray-600 font-medium leading-relaxed">
+                      {faq.answer}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>
 
+      {/* Modal Aturan Grup */}
       {showRulesModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-gray-900/60 backdrop-blur-sm" onClick={() => setShowRulesModal(false)} />
-          <div className="relative bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+          <div
+            className="absolute inset-0 bg-gray-900/60 backdrop-blur-sm"
+            onClick={() => setShowRulesModal(false)}
+          />
+          <div className="relative bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-gray-100 pb-4">
-              <h3 className="text-lg font-extrabold text-gray-900">Aturan Komunitas TokoWA</h3>
-              <button onClick={() => setShowRulesModal(false)} className="p-1.5 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100">
+              <h3 className="text-lg font-extrabold text-gray-900">Tata Tertib Komunitas TokoWA</h3>
+              <button
+                type="button"
+                onClick={() => setShowRulesModal(false)}
+                className="p-1.5 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100"
+              >
                 <X className="w-5 h-5" />
               </button>
             </div>
             <ul className="space-y-2.5 text-sm text-gray-600 font-medium list-disc pl-5">
-              <li>Saling menghormati sesama merchant dan mentor di dalam grup.</li>
-              <li>Dilarang mengirim spam, tautan mencurigakan, atau konten SARA/penipuan.</li>
-              <li>Promosi produk toko diperbolehkan khusus pada sesi Jumat Berkah.</li>
-              <li>Gunakan bahasa yang sopan saat bertanya atau berdiskusi kendala toko.</li>
+              <li>Saling menghormati sesama merchant dan peserta diskusi di dalam grup.</li>
+              <li>Dilarang mengirim spam, tautan mencurigakan, atau konten penipuan/SARA.</li>
+              <li>Promosi produk toko diperbolehkan sesuai jadwal sesi Jumat Berkah dari admin.</li>
+              <li>Sampaikan pertanyaan kendala toko dengan jelas beserta nama/link etalase agar cepat dibantu.</li>
             </ul>
             <button
+              type="button"
               onClick={() => setShowRulesModal(false)}
-              className="w-full py-3 bg-gray-900 text-white rounded-xl font-bold text-sm hover:bg-black transition-colors"
+              className="w-full py-2.5 bg-gray-900 text-white rounded-xl font-bold text-sm hover:bg-black transition-colors"
             >
               Mengerti
             </button>
