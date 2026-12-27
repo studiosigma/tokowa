@@ -8,7 +8,6 @@ import {
   X,
   MessageSquareQuote,
   Loader2,
-  Star,
   CheckCheck,
   Edit,
   Eye,
@@ -27,7 +26,6 @@ interface TestimonialItem {
   store_id: string;
   customer_name: string;
   content: string;
-  rating: number;
   is_active?: boolean;
   created_at: string;
 }
@@ -37,19 +35,16 @@ const TESTIMONIAL_STARTER_SNIPPETS = [
     label: 'Pengiriman Cepat',
     customer_name: 'Kak Rina',
     content: 'Pesanan cepat banget diprosesnya, packing rapi dan rasa sesuai deskripsi. Bakal repeat order lagi.',
-    rating: 5,
   },
   {
     label: 'Minuman / Kuliner Enak',
     customer_name: 'Mas Dimas',
     content: 'Porsinya pas, kurang manisnya juga sesuai catatan. Praktis banget tinggal pesan lewat link WA.',
-    rating: 5,
   },
   {
     label: 'Pelayanan Ramah',
     customer_name: 'Ibu Sari',
     content: 'Adminnya responsif di WhatsApp, pilihan menunya jelas dan gampang pilih varian.',
-    rating: 5,
   },
 ];
 
@@ -64,7 +59,6 @@ export default function TestimonialsPage() {
   const [testimonials, setTestimonials] = useState<TestimonialItem[]>([]);
 
   const [searchTerm, setSearchTerm] = useState('');
-  const [ratingFilter, setRatingFilter] = useState<'all' | '5' | '4' | 'low'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'hidden'>('all');
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -72,7 +66,6 @@ export default function TestimonialsPage() {
   const [formData, setFormData] = useState({
     customer_name: '',
     content: '',
-    rating: 5,
     is_active: true,
   });
 
@@ -86,7 +79,7 @@ export default function TestimonialsPage() {
       setLoading(true);
       const { data, error } = await supabase
         .from('testimonials')
-        .select('*')
+        .select('id, store_id, customer_name, content, is_active, created_at')
         .eq('store_id', user.store_id)
         .order('created_at', { ascending: false });
 
@@ -103,28 +96,13 @@ export default function TestimonialsPage() {
   const stats = useMemo(() => {
     const total = testimonials.length;
     const active = testimonials.filter((t) => t.is_active !== false).length;
-    const avg =
-      total > 0
-        ? (
-            testimonials.reduce(
-              (sum, t) => sum + Math.min(5, Math.max(1, Number(t.rating) || 5)),
-              0
-            ) / total
-          ).toFixed(1)
-        : '0.0';
-    return { total, active, avg };
+    return { total, active };
   }, [testimonials]);
 
   const filteredTestimonials = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return testimonials.filter((t) => {
-      const ratingVal = Math.min(5, Math.max(1, Number(t.rating) || 5));
       const isActive = t.is_active !== false;
-
-      if (ratingFilter === '5' && ratingVal !== 5) return false;
-      if (ratingFilter === '4' && ratingVal !== 4) return false;
-      if (ratingFilter === 'low' && ratingVal >= 4) return false;
-
       if (statusFilter === 'active' && !isActive) return false;
       if (statusFilter === 'hidden' && isActive) return false;
 
@@ -134,14 +112,13 @@ export default function TestimonialsPage() {
         (t.content || '').toLowerCase().includes(q)
       );
     });
-  }, [testimonials, searchTerm, ratingFilter, statusFilter]);
+  }, [testimonials, searchTerm, statusFilter]);
 
   const openAddModal = () => {
     setEditingId(null);
     setFormData({
       customer_name: '',
       content: '',
-      rating: 5,
       is_active: true,
     });
     setIsModalOpen(true);
@@ -152,7 +129,6 @@ export default function TestimonialsPage() {
     setFormData({
       customer_name: item.customer_name || '',
       content: item.content || '',
-      rating: Math.min(5, Math.max(1, Number(item.rating) || 5)),
       is_active: item.is_active !== false,
     });
     setIsModalOpen(true);
@@ -170,7 +146,6 @@ export default function TestimonialsPage() {
 
     const cleanName = formData.customer_name.trim();
     const cleanContent = formData.content.trim();
-    const safeRating = Math.min(5, Math.max(1, Number(formData.rating) || 5));
 
     if (!cleanName || !cleanContent) {
       showToast('Nama pelanggan dan isi testimoni wajib diisi.', 'warning');
@@ -186,11 +161,10 @@ export default function TestimonialsPage() {
             .update({
               customer_name: cleanName,
               content: cleanContent,
-              rating: safeRating,
               is_active: formData.is_active,
             })
             .eq('id', editingId)
-            .select()
+            .select('id, store_id, customer_name, content, is_active, created_at')
             .single();
 
           if (error) {
@@ -209,7 +183,6 @@ export default function TestimonialsPage() {
                     ...item,
                     customer_name: cleanName,
                     content: cleanContent,
-                    rating: safeRating,
                     is_active: formData.is_active,
                   }
                 : item
@@ -227,7 +200,6 @@ export default function TestimonialsPage() {
           store_id: user?.store_id || 'mock-store',
           customer_name: cleanName,
           content: cleanContent,
-          rating: safeRating,
           is_active: formData.is_active,
           created_at: new Date().toISOString(),
         };
@@ -244,11 +216,11 @@ export default function TestimonialsPage() {
             store_id: user!.store_id,
             customer_name: cleanName,
             content: cleanContent,
-            rating: safeRating,
+            rating: 5,
             is_active: formData.is_active,
           },
         ])
-        .select()
+        .select('id, store_id, customer_name, content, is_active, created_at')
         .single();
 
       if (error) {
@@ -318,7 +290,7 @@ export default function TestimonialsPage() {
             Testimoni Pelanggan
           </h1>
           <p className="text-sm text-gray-500 mt-1 font-medium">
-            Simpan cuplikan ulasan WhatsApp pelanggan untuk ditampilkan pada etalase toko Anda.
+            Simpan cuplikan chat kepuasan pelanggan WhatsApp untuk ditampilkan di etalase toko Anda.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -344,7 +316,7 @@ export default function TestimonialsPage() {
       </div>
 
       {/* Summary Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="bg-white border border-gray-100 rounded-2xl p-4 shadow-sm flex items-center justify-between">
           <div>
             <p className="text-xs font-bold text-gray-400 uppercase tracking-wider">Total Testimoni</p>
@@ -364,22 +336,12 @@ export default function TestimonialsPage() {
             <Eye className="w-5 h-5" />
           </div>
         </div>
-
-        <div className="bg-white border border-gray-100 rounded-2xl p-4 shadow-sm flex items-center justify-between">
-          <div>
-            <p className="text-xs font-bold text-gray-400 uppercase tracking-wider">Rata-Rata Rating</p>
-            <p className="text-2xl font-extrabold text-amber-600 mt-1">{stats.avg} / 5</p>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-500 flex items-center justify-center">
-            <Star className="w-5 h-5 fill-amber-400" />
-          </div>
-        </div>
       </div>
 
       {/* Main List Card */}
       <div className="bg-white border border-gray-100 rounded-2xl shadow-sm overflow-hidden min-h-[380px] flex flex-col">
         {testimonials.length > 0 && (
-          <div className="p-4 sm:p-5 border-b border-gray-100 bg-gray-50/60 flex flex-col md:flex-row gap-3">
+          <div className="p-4 sm:p-5 border-b border-gray-100 bg-gray-50/60 flex flex-col sm:flex-row gap-3">
             <div className="relative flex-1">
               <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
@@ -390,30 +352,16 @@ export default function TestimonialsPage() {
                 className="w-full pl-10 pr-4 py-2.5 bg-white border border-gray-200 rounded-xl text-sm font-medium outline-none focus:border-primary-500"
               />
             </div>
-            <div className="flex flex-wrap gap-2">
-              <select
-                value={ratingFilter}
-                onChange={(e) => setRatingFilter(e.target.value as typeof ratingFilter)}
-                aria-label="Filter berdasarkan rating"
-                className="px-3.5 py-2.5 bg-white border border-gray-200 rounded-xl text-xs sm:text-sm font-bold text-gray-700 outline-none focus:border-primary-500"
-              >
-                <option value="all">Semua Rating</option>
-                <option value="5">5 Bintang</option>
-                <option value="4">4 Bintang</option>
-                <option value="low">1–3 Bintang</option>
-              </select>
-
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
-                aria-label="Filter berdasarkan status tampil"
-                className="px-3.5 py-2.5 bg-white border border-gray-200 rounded-xl text-xs sm:text-sm font-bold text-gray-700 outline-none focus:border-primary-500"
-              >
-                <option value="all">Semua Status</option>
-                <option value="active">Tampil ({stats.active})</option>
-                <option value="hidden">Disembunyikan ({stats.total - stats.active})</option>
-              </select>
-            </div>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+              aria-label="Filter berdasarkan status tampil"
+              className="px-3.5 py-2.5 bg-white border border-gray-200 rounded-xl text-xs sm:text-sm font-bold text-gray-700 outline-none focus:border-primary-500"
+            >
+              <option value="all">Semua Status</option>
+              <option value="active">Tampil ({stats.active})</option>
+              <option value="hidden">Disembunyikan ({stats.total - stats.active})</option>
+            </select>
           </div>
         )}
 
@@ -427,7 +375,6 @@ export default function TestimonialsPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               {filteredTestimonials.map((t) => {
                 const isHidden = t.is_active === false;
-                const safeRating = Math.min(5, Math.max(1, Number(t.rating) || 5));
                 return (
                   <div
                     key={t.id}
@@ -488,22 +435,15 @@ export default function TestimonialsPage() {
                       &ldquo;{t.content}&rdquo;
                     </p>
 
-                    <div className="flex items-center justify-between mt-auto pt-2 border-t border-black/5">
-                      <div className="flex gap-0.5">
-                        {Array.from({ length: safeRating }).map((_, i) => (
-                          <Star key={i} className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                        ))}
-                      </div>
-                      <div className="flex items-center gap-1 text-gray-500">
-                        <span className="text-[10px] font-bold">
-                          {new Date(t.created_at).toLocaleDateString('id-ID', {
-                            day: 'numeric',
-                            month: 'short',
-                            year: 'numeric',
-                          })}
-                        </span>
-                        <CheckCheck className="w-3.5 h-3.5 text-blue-500" />
-                      </div>
+                    <div className="flex items-center justify-end gap-1 text-gray-500 mt-auto pt-2 border-t border-black/5">
+                      <span className="text-[10px] font-bold">
+                        {new Date(t.created_at).toLocaleDateString('id-ID', {
+                          day: 'numeric',
+                          month: 'short',
+                          year: 'numeric',
+                        })}
+                      </span>
+                      <CheckCheck className="w-3.5 h-3.5 text-blue-500" />
                     </div>
                   </div>
                 );
@@ -516,13 +456,12 @@ export default function TestimonialsPage() {
                 Tidak Ada Testimoni yang Cocok
               </h3>
               <p className="text-sm text-gray-500 font-medium mb-4">
-                Coba ubah kata kunci pencarian atau reset filter bintang.
+                Coba ubah kata kunci pencarian atau reset filter status.
               </p>
               <button
                 type="button"
                 onClick={() => {
                   setSearchTerm('');
-                  setRatingFilter('all');
                   setStatusFilter('all');
                 }}
                 className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold transition-colors"
@@ -584,7 +523,6 @@ export default function TestimonialsPage() {
                           setFormData({
                             customer_name: snippet.customer_name,
                             content: snippet.content,
-                            rating: snippet.rating,
                             is_active: true,
                           })
                         }
@@ -629,37 +567,15 @@ export default function TestimonialsPage() {
                 />
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <label className="block text-sm font-bold text-gray-700 mb-2">Rating</label>
-                  <div className="flex gap-1.5">
-                    {[1, 2, 3, 4, 5].map((star) => (
-                      <button
-                        key={star}
-                        type="button"
-                        onClick={() => setFormData({ ...formData, rating: star })}
-                        className={`p-1.5 rounded-lg border transition-all ${
-                          formData.rating >= star
-                            ? 'bg-amber-50 border-amber-200 text-amber-500'
-                            : 'bg-gray-50 border-gray-100 text-gray-300'
-                        }`}
-                      >
-                        <Star className={`w-5 h-5 ${formData.rating >= star ? 'fill-amber-400' : ''}`} />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <label className="inline-flex items-center gap-2 cursor-pointer select-none pt-5">
-                  <input
-                    type="checkbox"
-                    checked={formData.is_active}
-                    onChange={(e) => setFormData({ ...formData, is_active: e.target.checked })}
-                    className="w-4 h-4 accent-primary-600 rounded"
-                  />
-                  <span className="text-xs font-bold text-gray-700">Tampilkan di etalase</span>
-                </label>
-              </div>
+              <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={formData.is_active}
+                  onChange={(e) => setFormData({ ...formData, is_active: e.target.checked })}
+                  className="w-4 h-4 accent-primary-600 rounded"
+                />
+                <span className="text-xs font-bold text-gray-700">Tampilkan di etalase</span>
+              </label>
 
               <div className="pt-3 flex gap-3 border-t border-gray-100">
                 <button
