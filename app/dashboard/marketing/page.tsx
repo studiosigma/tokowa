@@ -17,16 +17,19 @@ import {
   Send,
   Printer,
   Package,
+  LayoutGrid,
+  TableProperties,
+  Eye,
+  X,
 } from 'lucide-react';
 import { QRCodeCanvas } from 'qrcode.react';
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import { useProductStore } from '../../../store/useProductStore';
 import { useFeedbackStore } from '../../../store/useFeedbackStore';
 import { createClient } from '../../../lib/supabase/client';
 import { getSiteUrl, isMockMode } from '../../../lib/env';
+import { buildCatalogPdfDocument, type CatalogLayoutMode } from '../../../lib/catalogPdf';
 
 interface PromoCodeRecord {
   id: string;
@@ -102,6 +105,14 @@ export default function MarketingPage() {
   const [copiedCaptionId, setCopiedCaptionId] = useState<string | null>(null);
   const [activeCaptionTab, setActiveCaptionTab] = useState<'status' | 'broadcast' | 'bio'>('status');
   const [exportingPdf, setExportingPdf] = useState(false);
+  const [pdfProgress, setPdfProgress] = useState('');
+  const [pdfLayout, setPdfLayout] = useState<CatalogLayoutMode>('cards');
+  const [pdfCategory, setPdfCategory] = useState<string>('ALL');
+  const [pdfInStockOnly, setPdfInStockOnly] = useState(false);
+  const [pdfIncludeImages, setPdfIncludeImages] = useState(true);
+  const [pdfIncludeQr, setPdfIncludeQr] = useState(true);
+  const [pdfIncludePromo, setPdfIncludePromo] = useState(true);
+  const [previewPdfUrl, setPreviewPdfUrl] = useState<string | null>(null);
 
   // Promo management state
   const [promoCodes, setPromoCodes] = useState<PromoCodeRecord[]>([]);
@@ -177,6 +188,29 @@ export default function MarketingPage() {
   );
 
   const primaryPromo = activePromos[0] || null;
+
+  const catalogCategories = useMemo(() => {
+    const unique = new Set<string>();
+    for (const product of storeProducts) {
+      unique.add((product.category || 'Umum').trim() || 'Umum');
+    }
+    return Array.from(unique).sort((a, b) => a.localeCompare(b, 'id'));
+  }, [storeProducts]);
+
+  const pdfFilteredProducts = useMemo(() => {
+    return storeProducts.filter((p) => {
+      const cat = (p.category || 'Umum').trim() || 'Umum';
+      if (pdfCategory !== 'ALL' && cat !== pdfCategory) return false;
+      if (pdfInStockOnly && p.stock <= 0) return false;
+      return true;
+    });
+  }, [storeProducts, pdfCategory, pdfInStockOnly]);
+
+  useEffect(() => {
+    return () => {
+      if (previewPdfUrl) URL.revokeObjectURL(previewPdfUrl);
+    };
+  }, [previewPdfUrl]);
 
   const storeUrl = `${getSiteUrl()}/${settings.storeSlug}`;
 
@@ -407,127 +441,53 @@ export default function MarketingPage() {
     showToast('Kartu QR siap cetak berhasil diunduh!', 'success');
   };
 
-  const handleExportPDF = async () => {
+  const generateCatalogPdf = async (mode: 'download' | 'preview') => {
+    if (pdfFilteredProducts.length === 0) {
+      showToast('Tidak ada produk yang cocok dengan filter export PDF.', 'warning');
+      return;
+    }
+
     setExportingPdf(true);
+    setPdfProgress('Menyiapkan dokumen katalog...');
+
     try {
-      const doc = new jsPDF();
+      const qrCanvas = document.getElementById('store-qr') as HTMLCanvasElement | null;
+      const qrDataUrl = pdfIncludeQr && qrCanvas ? qrCanvas.toDataURL('image/png') : undefined;
 
-      const getBase64Image = (url: string): Promise<string> => {
-        return new Promise((resolve, reject) => {
-          const img = new Image();
-          img.setAttribute('crossOrigin', 'anonymous');
-          img.onload = () => {
-            const canvas = document.createElement('canvas');
-            canvas.width = img.width;
-            canvas.height = img.height;
-            const ctx = canvas.getContext('2d');
-            ctx?.drawImage(img, 0, 0);
-            resolve(canvas.toDataURL('image/png'));
-          };
-          img.onerror = () => reject(new Error('Failed to load image'));
-          img.src = url;
-        });
-      };
+      const doc = await buildCatalogPdfDocument({
+        storeName: settings.storeName,
+        storeSlug: settings.storeSlug,
+        storeDescription: settings.storeDescription,
+        whatsappNumber: settings.whatsappNumber,
+        logoUrl: settings.logoUrl,
+        storeUrl,
+        products: pdfFilteredProducts,
+        layoutMode: pdfLayout,
+        includeImages: pdfIncludeImages,
+        includeQr: pdfIncludeQr,
+        qrDataUrl,
+        promoBanner: pdfIncludePromo && primaryPromo ? primaryPromo : null,
+        onProgress: setPdfProgress,
+      });
 
-      let logoBase64 = '';
-      if (settings.logoUrl) {
-        try {
-          logoBase64 = await getBase64Image(settings.logoUrl);
-        } catch {
-          // Ignore image load CORS/network errors and proceed with text header
-        }
-      }
+      const fileName = `Katalog-${settings.storeSlug}${
+        pdfCategory !== 'ALL' ? `-${pdfCategory.toLowerCase().replace(/[^a-z0-9]+/g, '-')}` : ''
+      }.pdf`;
 
-      const primaryColor: [number, number, number] = [22, 163, 74];
-
-      if (logoBase64) {
-        doc.addImage(logoBase64, 'PNG', 14, 15, 22, 22);
-        doc.setFontSize(20);
-        doc.setTextColor(17, 24, 39);
-        doc.setFont('helvetica', 'bold');
-        doc.text(settings.storeName, 42, 24);
+      if (mode === 'preview') {
+        if (previewPdfUrl) URL.revokeObjectURL(previewPdfUrl);
+        const blobUrl = URL.createObjectURL(doc.output('blob'));
+        setPreviewPdfUrl(blobUrl);
+        showToast('Pratinjau PDF siap!', 'success');
       } else {
-        doc.setFontSize(22);
-        doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
-        doc.setFont('helvetica', 'bold');
-        doc.text(settings.storeName, 14, 24);
+        doc.save(fileName);
+        showToast(`Katalog PDF (${pdfFilteredProducts.length} produk) berhasil diunduh!`, 'success');
       }
-
-      doc.setFontSize(10);
-      doc.setTextColor(107, 114, 128);
-      doc.setFont('helvetica', 'normal');
-      const desc =
-        settings.storeDescription ||
-        'Katalog produk resmi. Pesan praktis langsung terhubung ke WhatsApp kami.';
-      const splitDesc = doc.splitTextToSize(desc, logoBase64 ? 150 : 182);
-      const descX = logoBase64 ? 42 : 14;
-      let currentY = 31;
-      doc.text(splitDesc, descX, currentY);
-
-      const lineHeightMm = 10 * 1.2 * 0.352778;
-      currentY += splitDesc.length * lineHeightMm + 3;
-
-      doc.setFontSize(9);
-      doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
-      doc.text(`Pesan Online: ${storeUrl}`, descX, currentY);
-
-      if (settings.whatsappNumber) {
-        doc.setTextColor(75, 85, 99);
-        doc.text(`WhatsApp: ${settings.whatsappNumber}`, 14, currentY + 5);
-        currentY += 5;
-      }
-
-      currentY += 5;
-      doc.setDrawColor(229, 231, 235);
-      doc.line(14, currentY, 196, currentY);
-
-      const now = Date.now();
-      const tableData = storeProducts.map((p, index) => {
-        const hasPromo =
-          p.discount_price &&
-          p.discount_until &&
-          new Date(p.discount_until).getTime() > now &&
-          p.discount_price < p.price;
-
-        const priceLabel = hasPromo
-          ? `${formatRupiah(Number(p.discount_price))} (Promo, normal ${formatRupiah(p.price)})`
-          : formatRupiah(p.price);
-
-        const stockLabel =
-          p.stock > 0 ? `Tersedia (${p.stock} ${p.unit || 'pcs'})` : 'Stok Habis';
-
-        return [index + 1, p.name, p.category || 'Umum', priceLabel, stockLabel];
-      });
-
-      autoTable(doc, {
-        startY: currentY + 6,
-        head: [['No', 'Nama Produk', 'Kategori', 'Harga', 'Ketersediaan']],
-        body: tableData,
-        headStyles: { fillColor: primaryColor, textColor: 255, fontStyle: 'bold' },
-        alternateRowStyles: { fillColor: [240, 253, 244] },
-        styles: { fontSize: 9, cellPadding: 3.5 },
-        margin: { top: 18, right: 14, left: 14 },
-      });
-
-      const pageCount = (doc as unknown as { internal: { getNumberOfPages: () => number } }).internal.getNumberOfPages();
-      for (let i = 1; i <= pageCount; i++) {
-        doc.setPage(i);
-        doc.setFontSize(8);
-        doc.setTextColor(156, 163, 175);
-        doc.text(
-          `Katalog ${settings.storeName} • Dicetak ${new Date().toLocaleDateString('id-ID')}`,
-          14,
-          286
-        );
-        doc.text(`Halaman ${i} / ${pageCount}`, 178, 286);
-      }
-
-      doc.save(`Katalog-${settings.storeSlug}.pdf`);
-      showToast('Katalog PDF berhasil diunduh!', 'success');
     } catch {
       showToast('Gagal membuat PDF. Silakan coba lagi.', 'error');
     } finally {
       setExportingPdf(false);
+      setPdfProgress('');
     }
   };
 
@@ -735,36 +695,159 @@ export default function MarketingPage() {
         {/* Right: PDF Export + Ready-to-copy WA Captions */}
         <div className="lg:col-span-7 space-y-6 flex flex-col">
           {/* PDF Catalog Export */}
-          <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
               <div className="flex items-start gap-3.5">
                 <div className="w-11 h-11 rounded-xl bg-primary-50 text-primary-600 flex items-center justify-center shrink-0">
                   <FileText className="w-5 h-5" />
                 </div>
                 <div>
-                  <h2 className="text-lg font-extrabold text-gray-900">Export Katalog PDF</h2>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-lg font-extrabold text-gray-900">Export Katalog PDF</h2>
+                    <span className="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-primary-50 text-primary-700 border border-primary-100">
+                      {pdfFilteredProducts.length} produk siap ekspor
+                    </span>
+                  </div>
                   <p className="text-xs sm:text-sm text-gray-500 font-medium mt-0.5">
-                    Generate daftar harga otomatis ({storeProducts.length} produk aktif
-                    {flashSaleCount > 0 ? `, termasuk ${flashSaleCount} promo Flash Sale` : ''}) untuk dibagikan ke grup WA atau dicetak.
+                    Pilih tampilan brosur bergambar atau tabel daftar harga dengan link &amp; QR order WhatsApp.
                   </p>
                 </div>
               </div>
+            </div>
+
+            {/* Layout Mode + Category Filter */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1.5">
+                  Tampilan Katalog
+                </label>
+                <div className="grid grid-cols-2 bg-gray-100 rounded-xl p-1 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setPdfLayout('cards')}
+                    className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-xs font-bold transition-all ${
+                      pdfLayout === 'cards'
+                        ? 'bg-white text-primary-700 shadow-sm'
+                        : 'text-gray-500 hover:text-gray-800'
+                    }`}
+                  >
+                    <LayoutGrid className="w-3.5 h-3.5" />
+                    Kartu Foto
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPdfLayout('table')}
+                    className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-xs font-bold transition-all ${
+                      pdfLayout === 'table'
+                        ? 'bg-white text-primary-700 shadow-sm'
+                        : 'text-gray-500 hover:text-gray-800'
+                    }`}
+                  >
+                    <TableProperties className="w-3.5 h-3.5" />
+                    Tabel Harga
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1.5">
+                  Filter Kategori Produk
+                </label>
+                <select
+                  value={pdfCategory}
+                  onChange={(e) => setPdfCategory(e.target.value)}
+                  className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-bold text-gray-800 outline-none focus:bg-white focus:border-primary-500"
+                >
+                  <option value="ALL">Semua Kategori ({storeProducts.length})</option>
+                  {catalogCategories.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat} (
+                      {
+                        storeProducts.filter(
+                          (p) => ((p.category || 'Umum').trim() || 'Umum') === cat
+                        ).length
+                      }
+                      )
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Export Options Checkboxes */}
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1">
+              <label className="inline-flex items-center gap-2 text-xs font-bold text-gray-700 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={pdfInStockOnly}
+                  onChange={(e) => setPdfInStockOnly(e.target.checked)}
+                  className="w-4 h-4 rounded text-primary-600 focus:ring-primary-500 border-gray-300"
+                />
+                Sembunyikan stok habis
+              </label>
+
+              {pdfLayout === 'cards' && (
+                <label className="inline-flex items-center gap-2 text-xs font-bold text-gray-700 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={pdfIncludeImages}
+                    onChange={(e) => setPdfIncludeImages(e.target.checked)}
+                    className="w-4 h-4 rounded text-primary-600 focus:ring-primary-500 border-gray-300"
+                  />
+                  Sertakan foto produk
+                </label>
+              )}
+
+              <label className="inline-flex items-center gap-2 text-xs font-bold text-gray-700 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={pdfIncludeQr}
+                  onChange={(e) => setPdfIncludeQr(e.target.checked)}
+                  className="w-4 h-4 rounded text-primary-600 focus:ring-primary-500 border-gray-300"
+                />
+                QR Scan Order
+              </label>
+
+              {primaryPromo && (
+                <label className="inline-flex items-center gap-2 text-xs font-bold text-gray-700 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={pdfIncludePromo}
+                    onChange={(e) => setPdfIncludePromo(e.target.checked)}
+                    className="w-4 h-4 rounded text-primary-600 focus:ring-primary-500 border-gray-300"
+                  />
+                  Info kupon {primaryPromo.code}
+                </label>
+              )}
+            </div>
+
+            {/* Action Buttons */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => generateCatalogPdf('preview')}
+                disabled={exportingPdf || pdfFilteredProducts.length === 0}
+                className="inline-flex items-center justify-center gap-2 bg-white border border-gray-200 text-gray-700 px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm hover:border-primary-300 hover:text-primary-700 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+              >
+                <Eye className="w-4 h-4" />
+                Pratinjau PDF
+              </button>
 
               <button
                 type="button"
-                onClick={handleExportPDF}
-                disabled={exportingPdf || storeProducts.length === 0}
-                className="shrink-0 inline-flex items-center justify-center gap-2 bg-gray-900 text-white px-5 py-3 rounded-xl font-bold text-xs sm:text-sm hover:bg-black transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                onClick={() => generateCatalogPdf('download')}
+                disabled={exportingPdf || pdfFilteredProducts.length === 0}
+                className="flex-1 inline-flex items-center justify-center gap-2 bg-gray-900 text-white px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm hover:bg-black transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
               >
                 {exportingPdf ? (
                   <>
                     <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    Menyiapkan PDF...
+                    {pdfProgress || 'Menyiapkan PDF...'}
                   </>
                 ) : (
                   <>
                     <Download className="w-4 h-4" />
-                    Unduh PDF ({storeProducts.length})
+                    Unduh Katalog PDF ({pdfFilteredProducts.length})
                   </>
                 )}
               </button>
@@ -1100,6 +1183,70 @@ export default function MarketingPage() {
           </div>
         </div>
       </div>
+      {/* PDF Preview Modal */}
+      {previewPdfUrl && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-gray-900/60 backdrop-blur-sm"
+            onClick={() => {
+              URL.revokeObjectURL(previewPdfUrl);
+              setPreviewPdfUrl(null);
+            }}
+          />
+          <div className="relative bg-white border border-gray-100 rounded-3xl w-full max-w-4xl h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between gap-3 bg-gray-50/70">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <FileText className="w-5 h-5 text-primary-600 shrink-0" />
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-extrabold text-gray-900 truncate">
+                    Pratinjau Katalog PDF ({pdfFilteredProducts.length} Produk)
+                  </h3>
+                  <p className="text-xs text-gray-500 font-medium truncate">
+                    {pdfLayout === 'cards' ? 'Mode Kartu Foto' : 'Mode Tabel Daftar Harga'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <a
+                  href={previewPdfUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-gray-200 text-gray-700 text-xs font-bold hover:border-primary-300 hover:text-primary-700 transition-colors"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Buka Tab Baru
+                </a>
+                <a
+                  href={previewPdfUrl}
+                  download={`Katalog-${settings.storeSlug}.pdf`}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-xs font-bold shadow-sm transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Unduh PDF
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    URL.revokeObjectURL(previewPdfUrl);
+                    setPreviewPdfUrl(null);
+                  }}
+                  className="p-2 text-gray-400 hover:text-gray-700 hover:bg-gray-200 rounded-full transition-colors"
+                  aria-label="Tutup pratinjau"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <iframe
+              src={previewPdfUrl}
+              title="Pratinjau Katalog PDF TokoWA"
+              className="flex-1 w-full bg-gray-100"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
