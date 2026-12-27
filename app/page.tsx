@@ -5,7 +5,6 @@ import Link from 'next/link';
 import {
   ArrowRight,
   CheckCircle2,
-  MessageCircle,
   ShoppingBag,
   Store,
   Download,
@@ -230,11 +229,6 @@ export default function LandingPage() {
       <section className="bg-gradient-to-b from-gray-50/90 to-white pt-12 sm:pt-20 pb-16 sm:pb-24 px-4 sm:px-6 border-b border-gray-100">
         <div className="max-w-6xl mx-auto">
           <div className="max-w-3xl mx-auto text-center">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-50 text-emerald-800 font-bold text-xs mb-6 border border-emerald-200">
-              <MessageCircle className="w-3.5 h-3.5 text-[#25D366]" />
-              Jualan Online, Order Meja QR &amp; Explore UMKM • 0% Komisi
-            </div>
-
             <h1 className="text-3xl sm:text-5xl md:text-6xl font-extrabold text-gray-900 tracking-tight leading-[1.12] mb-5">
               Punya Toko Online Sendiri,{' '}
               <span className="text-primary-600">Order Langsung ke WhatsApp.</span>
@@ -255,14 +249,11 @@ export default function LandingPage() {
                     <Compass className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-[10px] font-black uppercase tracking-wider text-primary-700">
-                      Mode Pembeli • Tanpa Login
-                    </p>
-                    <p className="text-sm sm:text-base font-extrabold text-gray-900 mt-0.5">
+                    <p className="text-sm sm:text-base font-extrabold text-gray-900">
                       Cari Toko Terdekat
                     </p>
                     <p className="text-xs text-gray-500 font-medium mt-0.5">
-                      Jelajahi kuliner &amp; produk UMKM di sekitar Anda
+                      Belanja langsung tanpa perlu login
                     </p>
                   </div>
                 </div>
@@ -279,16 +270,13 @@ export default function LandingPage() {
                     {isSellerLoggedIn ? <LayoutDashboard className="w-5 h-5" /> : <Store className="w-5 h-5" />}
                   </div>
                   <div className="min-w-0">
-                    <p className="text-[10px] font-black uppercase tracking-wider text-emerald-100">
-                      {isSellerLoggedIn ? 'Sesi Seller Aktif' : 'Mode Penjual • Gratis'}
-                    </p>
-                    <p className="text-sm sm:text-base font-extrabold mt-0.5">
+                    <p className="text-sm sm:text-base font-extrabold">
                       {isSellerLoggedIn ? 'Buka Dashboard Toko' : 'Buka / Kelola Toko'}
                     </p>
                     <p className="text-xs text-emerald-50 font-medium mt-0.5">
                       {isSellerLoggedIn
                         ? 'Kelola produk, pesanan & cetak QR meja'
-                        : 'Buat etalase online & terima order ke WA'}
+                        : 'Gratis buat etalase & terima order di WA'}
                     </p>
                   </div>
                 </div>
@@ -370,9 +358,6 @@ export default function LandingPage() {
       {/* 3-Step Workflow Section */}
       <section id="cara-kerja" className="py-16 sm:py-24 px-4 sm:px-6 max-w-6xl mx-auto">
         <div className="max-w-2xl mb-12">
-          <p className="text-xs font-extrabold uppercase tracking-wider text-primary-600 mb-2">
-            Cara Kerja
-          </p>
           <h2 className="text-2xl sm:text-4xl font-extrabold text-gray-900 tracking-tight">
             Tiga langkah agar pembeli tidak lagi tanya harga satu per satu di chat.
           </h2>
@@ -432,9 +417,6 @@ export default function LandingPage() {
           </div>
 
           <div className="lg:col-span-5">
-            <p className="text-xs font-extrabold uppercase tracking-wider text-primary-600 mb-2">
-              Dashboard Penjual
-            </p>
             <h2 className="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight mb-4">
               Kelola produk dan stok dari HP maupun laptop.
             </h2>
@@ -469,9 +451,6 @@ export default function LandingPage() {
       <section id="fitur" className="bg-gray-50 py-16 sm:py-24 px-4 sm:px-6 border-y border-gray-100">
         <div className="max-w-6xl mx-auto">
           <div className="max-w-2xl mb-12">
-            <p className="text-xs font-extrabold uppercase tracking-wider text-primary-600 mb-2">
-              Fitur Lengkap TokoWA
-            </p>
             <h2 className="text-2xl sm:text-4xl font-extrabold text-gray-900 tracking-tight">
               Satu platform untuk jualan online, kafe &amp; kedai kuliner, hingga pencarian pelanggan sekitar.
             </h2>
@@ -528,9 +507,6 @@ export default function LandingPage() {
       {/* FAQ Section */}
       <section id="faq" className="py-16 sm:py-24 px-4 sm:px-6 max-w-4xl mx-auto">
         <div className="text-center mb-10">
-          <p className="text-xs font-extrabold uppercase tracking-wider text-primary-600 mb-2">
-            Pertanyaan Umum
-          </p>
           <h2 className="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">
             Hal yang sering ditanyakan pemilik toko
           </h2>

@@ -264,9 +264,6 @@ export default function StorefrontClient({ storeData, initialProducts }: { store
                     Online
                   </span>
                 )}
-                <span className="px-3 py-1 bg-primary-50 text-primary-700 text-[10px] font-black uppercase tracking-widest rounded-full border border-primary-100 shadow-sm">
-                  Fast Response
-                </span>
               </div>
             </div>
             

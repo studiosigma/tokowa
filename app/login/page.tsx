@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Mail, Phone, Lock, CheckCircle2, Eye, EyeOff, ArrowLeft, MessageCircle } from 'lucide-react';
+import { Mail, Phone, Lock, CheckCircle2, Eye, EyeOff, ArrowLeft } from 'lucide-react';
 import { createClient } from '../../lib/supabase/client';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useFeedbackStore } from '../../store/useFeedbackStore';
@@ -155,10 +155,6 @@ export default function AuthPage() {
           <Link href="/" className="w-20 h-20 bg-white p-3 rounded-3xl shadow-xl border border-gray-100 overflow-hidden hover:scale-105 transition-transform">
             <img src="/icons/icon-512.png" alt="TokoWA Logo" className="w-full h-full object-contain" />
           </Link>
-        </div>
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-green-100 text-green-700 font-bold text-xs mb-3 border border-green-200">
-          <MessageCircle className="w-3.5 h-3.5 text-[#25D366]" />
-          Gratis 0% Komisi • Checkout ke WhatsApp
         </div>
         <h2 className="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">Kembangkan Toko Anda</h2>
         <p className="mt-2 text-sm text-gray-600">

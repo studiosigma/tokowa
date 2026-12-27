@@ -86,15 +86,6 @@ export default function Footer({
                 {bio}
               </p>
             )}
-            
-            <div className="mt-8 flex justify-center md:justify-start gap-4">
-               <div className="px-4 py-2 bg-white border border-gray-100 rounded-xl text-[10px] font-bold text-gray-400 uppercase tracking-widest shadow-sm">
-                  Official Store
-               </div>
-               <div className="px-4 py-2 bg-white border border-gray-100 rounded-xl text-[10px] font-bold text-gray-400 uppercase tracking-widest shadow-sm">
-                  Safe Checkout
-               </div>
-            </div>
           </div>
           
           {/* Side-by-side links on mobile */}

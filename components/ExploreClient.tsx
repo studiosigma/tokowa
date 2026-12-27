@@ -413,9 +413,6 @@ export default function ExploreClient({
         <section className="bg-white rounded-3xl border border-gray-100 shadow-sm p-5 sm:p-8 space-y-5">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div>
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary-50 text-primary-700 font-extrabold text-[11px] border border-primary-100 mb-2">
-                <Compass className="w-3.5 h-3.5" /> Direktori UMKM Terdekat
-              </div>
               <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">
                 Cari Toko &amp; Kuliner di Sekitarmu
               </h1>
