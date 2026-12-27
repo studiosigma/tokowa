@@ -19,6 +19,9 @@ import {
   MapPin,
 } from 'lucide-react';
 import { useAuthStore } from '../store/useAuthStore';
+import { useSettingsStore } from '../store/useSettingsStore';
+import { createClient } from '../lib/supabase/client';
+import { isMockMode, isSupabaseConfigured } from '../lib/env';
 import { getVisitedStores, VisitedStoreRecord } from '../lib/customerActivity';
 
 const faqs = [
@@ -52,12 +55,74 @@ export default function LandingPage() {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [mounted, setMounted] = useState(false);
   const [recentStores, setRecentStores] = useState<VisitedStoreRecord[]>([]);
-  const { user } = useAuthStore();
+  const [activeStoreLabel, setActiveStoreLabel] = useState('');
+  const { user, login, logout } = useAuthStore();
+  const storeNameSetting = useSettingsStore((state) => state.settings.storeName);
 
   useEffect(() => {
     setMounted(true);
     setRecentStores(getVisitedStores());
-  }, []);
+
+    let cancelled = false;
+    const syncSession = async () => {
+      if (isMockMode() || !isSupabaseConfigured()) return;
+      if (useAuthStore.getState().originalAdminUser) return;
+
+      try {
+        const supabase = createClient();
+        const {
+          data: { user: authUser },
+        } = await supabase.auth.getUser();
+
+        if (cancelled) return;
+
+        if (!authUser) {
+          if (useAuthStore.getState().user) {
+            logout();
+          }
+          return;
+        }
+
+        const [storeRes, adminRes] = await Promise.all([
+          supabase
+            .from('stores')
+            .select('id, slug, store_name')
+            .eq('owner_id', authUser.id)
+            .maybeSingle(),
+          supabase
+            .from('admin_users')
+            .select('id')
+            .eq('user_id', authUser.id)
+            .maybeSingle(),
+        ]);
+
+        if (cancelled) return;
+
+        const isAdmin = Boolean(adminRes.data);
+        const store = storeRes.data;
+
+        login({
+          id: authUser.id,
+          email: authUser.email,
+          phone: authUser.user_metadata?.whatsapp_number,
+          is_setup_complete: Boolean(store) || isAdmin,
+          isAdmin,
+          store_id: store?.id,
+        });
+
+        if (store?.store_name) {
+          setActiveStoreLabel(store.store_name);
+        }
+      } catch {
+        // Ignore transient network errors during silent session check
+      }
+    };
+
+    syncSession();
+    return () => {
+      cancelled = true;
+    };
+  }, [login, logout]);
 
   const isSellerLoggedIn = mounted && Boolean(user?.id);
   const sellerHref = !isSellerLoggedIn
@@ -67,6 +132,7 @@ export default function LandingPage() {
       : user?.is_setup_complete
         ? '/dashboard'
         : '/setup';
+  const resolvedSellerBannerLabel = activeStoreLabel || (user?.is_setup_complete ? storeNameSetting : '');
 
   return (
     <div className="min-h-screen bg-white text-gray-900 font-sans selection:bg-primary-100 selection:text-primary-900">
@@ -129,6 +195,36 @@ export default function LandingPage() {
           </div>
         </div>
       </header>
+
+      {/* Quick-Resume Strip (Only visible when Seller/Admin session is active) */}
+      {isSellerLoggedIn && (
+        <div className="bg-emerald-50 border-b border-emerald-200">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+            <div className="flex items-center gap-2 text-emerald-950 font-semibold min-w-0">
+              <span className="w-2 h-2 rounded-full bg-primary-600 animate-pulse shrink-0" />
+              <span className="truncate">
+                {user?.isAdmin
+                  ? `Masuk sebagai Super Admin (${user.email})`
+                  : resolvedSellerBannerLabel && resolvedSellerBannerLabel !== 'Mock Store'
+                    ? `Sesi penjual aktif • ${resolvedSellerBannerLabel}`
+                    : `Sesi penjual aktif (${user?.email || 'Penjual TokoWA'})`}
+              </span>
+            </div>
+            <Link
+              href={sellerHref}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-primary-600 hover:bg-primary-700 text-white font-extrabold rounded-xl text-xs transition-colors shrink-0 shadow-xs"
+            >
+              <LayoutDashboard className="w-3.5 h-3.5" />
+              {user?.isAdmin
+                ? 'Buka Panel Admin'
+                : user?.is_setup_complete
+                  ? 'Lanjut ke Dashboard Toko Saya'
+                  : 'Lanjutkan Pengaturan Toko'}
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+        </div>
+      )}
 
       {/* Hero Section */}
       <section className="bg-gradient-to-b from-gray-50/90 to-white pt-12 sm:pt-20 pb-16 sm:pb-24 px-4 sm:px-6 border-b border-gray-100">
