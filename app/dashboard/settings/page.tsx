@@ -1,13 +1,13 @@
 "use client";
 
-import { Save, Link as LinkIcon, Image as ImageIcon, Phone, MessageSquareQuote, FileUp, Loader2, Palette, Type, Truck, Power, Store, RotateCcw, Check, Eye, UtensilsCrossed, QrCode } from 'lucide-react';
+import { Save, Link as LinkIcon, Image as ImageIcon, Phone, MessageSquareQuote, FileUp, Loader2, Palette, Type, Truck, Power, Store, RotateCcw, Check, Eye, UtensilsCrossed, QrCode, MapPin, Compass, ExternalLink, ShieldCheck } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useSettingsStore, DEFAULT_TEMPLATE } from '../../../store/useSettingsStore';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { useFeedbackStore } from '../../../store/useFeedbackStore';
 import { createClient } from '../../../lib/supabase/client';
-import { isMockMode, normalizeWhatsAppNumber } from '../../../lib/env';
+import { isMockMode, isReservedStoreSlug, normalizeWhatsAppNumber, STORE_CATEGORIES } from '../../../lib/env';
 import { sanitizeFontFamily, sanitizeHexColor } from '../../../lib/theme';
 import { compressImageFile, sanitizeStorageFileName } from '../../../lib/imageCompression';
 
@@ -24,7 +24,7 @@ const SETTING_TABS = [
   { id: 'profile' as const, label: 'Profil & Status', icon: Store },
   { id: 'appearance' as const, label: 'Tampilan & Tema', icon: Palette },
   { id: 'whatsapp' as const, label: 'Template WhatsApp', icon: MessageSquareQuote },
-  { id: 'shipping' as const, label: 'Asal Pengiriman', icon: Truck },
+  { id: 'shipping' as const, label: 'Lokasi & Explore', icon: MapPin },
 ];
 
 export default function SettingsPage() {
@@ -35,6 +35,7 @@ export default function SettingsPage() {
   const [mounted, setMounted] = useState(false);
   const [activeTab, setActiveTab] = useState<'profile' | 'appearance' | 'whatsapp' | 'shipping'>('profile');
   const [saving, setSaving] = useState(false);
+  const [locatingGps, setLocatingGps] = useState(false);
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
   const [provinces, setProvinces] = useState<any[]>([]);
   const [cities, setCities] = useState<any[]>([]);
@@ -72,6 +73,11 @@ export default function SettingsPage() {
             announcementText: data.announcement_text || '',
             tableOrderingEnabled: Boolean(data.table_ordering_enabled),
             tableCount: Number(data.table_count || 10),
+            storeCategory: data.store_category || 'Umum',
+            areaLabel: data.area_label || '',
+            isDiscoverable: Boolean(data.is_discoverable),
+            latitude: typeof data.latitude === 'number' ? data.latitude : null,
+            longitude: typeof data.longitude === 'number' ? data.longitude : null,
             checkoutClicks: settings.checkoutClicks // keep local analytics
           };
           updateSettings(mappedSettings);
@@ -218,6 +224,10 @@ export default function SettingsPage() {
         setActiveTab('profile');
         throw new Error('Slug toko tidak valid. Gunakan huruf kecil, angka, dan tanda hubung (-).');
       }
+      if (isReservedStoreSlug(sanitizedSlug)) {
+        setActiveTab('profile');
+        throw new Error(`Slug "${sanitizedSlug}" dicadangkan sistem TokoWA. Pilih nama tautan toko yang lain.`);
+      }
       
       if (!isMockMode() && user?.store_id) {
         if (recoveryEmail && recoveryEmail !== initialRecoveryEmail) {
@@ -233,6 +243,14 @@ export default function SettingsPage() {
         }
 
         const safeTableCount = Math.min(200, Math.max(1, Number(form.tableCount) || 10));
+        const parsedLat =
+          form.latitude !== null && form.latitude !== undefined && Number.isFinite(Number(form.latitude))
+            ? Number(form.latitude)
+            : null;
+        const parsedLng =
+          form.longitude !== null && form.longitude !== undefined && Number.isFinite(Number(form.longitude))
+            ? Number(form.longitude)
+            : null;
 
         const updatePayload: Record<string, any> = {
             store_name: form.storeName,
@@ -248,6 +266,11 @@ export default function SettingsPage() {
             is_active: form.isActive,
             table_ordering_enabled: Boolean(form.tableOrderingEnabled),
             table_count: safeTableCount,
+            store_category: form.storeCategory || 'Umum',
+            area_label: (form.areaLabel || '').trim(),
+            is_discoverable: Boolean(form.isDiscoverable),
+            latitude: parsedLat,
+            longitude: parsedLng,
           };
         // Only include slug if it actually changed to avoid unique constraint violation
         if (sanitizedSlug !== settings.storeSlug) {
@@ -263,6 +286,14 @@ export default function SettingsPage() {
       }
 
       const safeTableCountSaved = Math.min(200, Math.max(1, Number(form.tableCount) || 10));
+      const savedLat =
+        form.latitude !== null && form.latitude !== undefined && Number.isFinite(Number(form.latitude))
+          ? Number(form.latitude)
+          : null;
+      const savedLng =
+        form.longitude !== null && form.longitude !== undefined && Number.isFinite(Number(form.longitude))
+          ? Number(form.longitude)
+          : null;
 
       const updatedForm = {
         ...form,
@@ -272,6 +303,11 @@ export default function SettingsPage() {
         fontFamily: safeFontFamily,
         tableOrderingEnabled: Boolean(form.tableOrderingEnabled),
         tableCount: safeTableCountSaved,
+        storeCategory: form.storeCategory || 'Umum',
+        areaLabel: (form.areaLabel || '').trim(),
+        isDiscoverable: Boolean(form.isDiscoverable),
+        latitude: savedLat,
+        longitude: savedLng,
       };
       updateSettings(updatedForm);
       setForm(updatedForm);
@@ -856,16 +892,211 @@ export default function SettingsPage() {
           )}
 
           {activeTab === 'shipping' && (
-            <div className="space-y-6">
+            <div className="space-y-8">
+              {/* Explore Toko Terdekat Opt-In & Koordinat */}
+              <div className="space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <label className="flex items-center gap-2 text-sm font-bold text-gray-800">
+                      <div className="bg-primary-100 p-1.5 rounded text-primary-600">
+                        <Compass className="w-4 h-4" />
+                      </div>
+                      Tampil di Explore Toko Terdekat
+                    </label>
+                    <p className="text-xs text-gray-500 font-medium mt-1">
+                      Izinkan calon pembeli di sekitar Anda menemukan toko ini di halaman direktori{' '}
+                      <Link href="/explore" target="_blank" className="text-primary-600 font-bold hover:underline">
+                        /explore
+                      </Link>
+                      .
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setForm((prev) => ({ ...prev, isDiscoverable: !prev.isDiscoverable }))
+                    }
+                    className={`flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl font-black text-xs uppercase tracking-wider transition-all shadow-sm shrink-0 ${
+                      form.isDiscoverable
+                        ? 'bg-primary-600 text-white hover:bg-primary-700'
+                        : 'bg-gray-100 text-gray-600 border border-gray-200 hover:bg-gray-200'
+                    }`}
+                  >
+                    <Compass className="w-4 h-4" />
+                    {form.isDiscoverable ? 'Tampil di Explore (Aktif)' : 'Sembunyikan dari Explore'}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 max-w-3xl">
+                  <div>
+                    <label className="block text-xs font-extrabold text-gray-500 uppercase tracking-wider mb-2">
+                      Kategori Usaha
+                    </label>
+                    <select
+                      value={form.storeCategory || 'Umum'}
+                      onChange={(e) => setForm({ ...form, storeCategory: e.target.value })}
+                      className="w-full text-sm border-gray-200 rounded-xl focus:ring-primary-500 focus:border-primary-500 p-3.5 bg-gray-50 border outline-none font-bold text-gray-900"
+                    >
+                      {STORE_CATEGORIES.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-extrabold text-gray-500 uppercase tracking-wider mb-2">
+                      Area / Kecamatan (Ditampilkan Publik)
+                    </label>
+                    <input
+                      type="text"
+                      value={form.areaLabel || ''}
+                      onChange={(e) => setForm({ ...form, areaLabel: e.target.value })}
+                      placeholder="Contoh: Kemang / Lowokwaru"
+                      className="w-full text-sm border-gray-200 rounded-xl focus:ring-primary-500 focus:border-primary-500 p-3.5 bg-gray-50 border outline-none font-bold text-gray-900"
+                    />
+                  </div>
+                </div>
+
+                {/* GPS Coordinate Capture */}
+                <div className="bg-gray-50 border border-gray-200 rounded-2xl p-4 sm:p-5 max-w-3xl space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-extrabold text-gray-900 flex items-center gap-2">
+                        <MapPin className="w-4 h-4 text-primary-600" />
+                        Titik Koordinat Jarak (Opsional)
+                      </p>
+                      <p className="text-xs text-gray-500 font-medium mt-0.5">
+                        Klik tombol GPS saat berada di toko agar pembeli terdekat dapat melihat jarak (km) ke toko Anda.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={locatingGps}
+                      onClick={() => {
+                        if (typeof navigator === 'undefined' || !navigator.geolocation) {
+                          showToast('Browser Anda tidak mendukung deteksi lokasi GPS.', 'warning');
+                          return;
+                        }
+                        setLocatingGps(true);
+                        navigator.geolocation.getCurrentPosition(
+                          (pos) => {
+                            const lat = Number(pos.coords.latitude.toFixed(6));
+                            const lng = Number(pos.coords.longitude.toFixed(6));
+                            setForm((prev) => ({
+                              ...prev,
+                              latitude: lat,
+                              longitude: lng,
+                              isDiscoverable: true,
+                            }));
+                            showToast(
+                              'Koordinat GPS berhasil diambil! Klik Simpan Pengaturan untuk menerbitkan.',
+                              'success'
+                            );
+                            setLocatingGps(false);
+                          },
+                          () => {
+                            showToast(
+                              'Gagal mengakses GPS. Pastikan izin lokasi browser aktif atau isi koordinat manual.',
+                              'error'
+                            );
+                            setLocatingGps(false);
+                          },
+                          { enableHighAccuracy: true, timeout: 10000 }
+                        );
+                      }}
+                      className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-primary-600 hover:bg-primary-700 text-white rounded-xl font-bold text-xs shadow-sm transition-colors shrink-0 disabled:opacity-60"
+                    >
+                      {locatingGps ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <MapPin className="w-4 h-4" />
+                      )}
+                      {locatingGps ? 'Mendeteksi Lokasi...' : 'Ambil Koordinat GPS Sekarang'}
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-bold text-gray-500 mb-1">
+                        Latitude
+                      </label>
+                      <input
+                        type="number"
+                        step="any"
+                        value={form.latitude ?? ''}
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            latitude: e.target.value === '' ? null : Number(e.target.value),
+                          })
+                        }
+                        placeholder="Misal: -6.208763"
+                        className="w-full text-xs sm:text-sm border-gray-200 rounded-xl p-2.5 bg-white border outline-none font-mono font-bold text-gray-800"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-gray-500 mb-1">
+                        Longitude
+                      </label>
+                      <input
+                        type="number"
+                        step="any"
+                        value={form.longitude ?? ''}
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            longitude: e.target.value === '' ? null : Number(e.target.value),
+                          })
+                        }
+                        placeholder="Misal: 106.845599"
+                        className="w-full text-xs sm:text-sm border-gray-200 rounded-xl p-2.5 bg-white border outline-none font-mono font-bold text-gray-800"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-500 font-medium">
+                    <span className="inline-flex items-center gap-1.5">
+                      <ShieldCheck className="w-3.5 h-3.5 text-primary-600 shrink-0" />
+                      Koordinat hanya dipakai untuk menghitung jarak estimasi (km) dan tidak ditampilkan ke pembeli.
+                    </span>
+                    {form.latitude != null && form.longitude != null && (
+                      <div className="flex items-center gap-3">
+                        <a
+                          href={`https://www.openstreetmap.org/?mlat=${form.latitude}&mlon=${form.longitude}#map=16/${form.latitude}/${form.longitude}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-primary-600 font-bold hover:underline"
+                        >
+                          Cek Titik Peta <ExternalLink className="w-3 h-3" />
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => setForm({ ...form, latitude: null, longitude: null })}
+                          className="text-red-500 font-bold hover:underline"
+                        >
+                          Hapus Koordinat
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <hr className="border-gray-100" />
+
+              {/* Shipping Origin Region */}
               <div>
                 <label className="flex items-center gap-2 text-sm font-bold text-gray-700 mb-2">
                   <div className="bg-primary-100 p-1.5 rounded text-primary-600"><Truck className="w-4 h-4" /></div>
-                  Lokasi Pengiriman (Asal Toko)
+                  Kota / Provinsi Asal (Pengiriman &amp; Filter Kota)
                 </label>
-                <p className="text-xs text-gray-500 font-medium">Titik asal pengiriman digunakan untuk menghitung ongkos kirim otomatis saat pembeli checkout.</p>
+                <p className="text-xs text-gray-500 font-medium">Dipakai untuk menghitung estimasi ongkos kirim paket dan filter pencarian kota di halaman Explore.</p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 max-w-2xl">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 max-w-3xl">
                 <div>
                   <label className="block text-xs font-extrabold text-gray-400 uppercase tracking-widest mb-2.5">Provinsi Asal</label>
                   <select
@@ -894,11 +1125,6 @@ export default function SettingsPage() {
                     ))}
                   </select>
                 </div>
-              </div>
-
-              <div className="text-xs text-gray-600 font-medium p-4 bg-primary-50/50 border border-primary-100 rounded-2xl flex items-start gap-2.5 max-w-2xl">
-                <Truck className="w-4 h-4 text-primary-600 shrink-0 mt-0.5" />
-                <span>Pastikan provinsi dan kota asal terisi sesuai lokasi pengiriman barang agar estimasi ongkir JNE, TIKI, dan POS tampil akurat di keranjang pembeli.</span>
               </div>
             </div>
           )}

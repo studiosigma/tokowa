@@ -50,6 +50,9 @@ export default function LandingPage() {
           </Link>
 
           <nav className="hidden md:flex items-center gap-7 text-sm font-semibold text-gray-600">
+            <Link href="/explore" className="text-primary-600 hover:text-primary-700 font-bold transition-colors">
+              Explore Toko
+            </Link>
             <a href="#cara-kerja" className="hover:text-primary-600 transition-colors">
               Cara Kerja
             </a>
@@ -61,10 +64,16 @@ export default function LandingPage() {
             </a>
           </nav>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            <Link
+              href="/explore"
+              className="md:hidden px-3 py-2 text-xs font-bold text-primary-700 bg-primary-50 rounded-xl transition-colors"
+            >
+              Explore
+            </Link>
             <Link
               href="/login"
-              className="px-4 py-2 text-xs sm:text-sm font-bold text-gray-700 hover:text-primary-700 transition-colors"
+              className="px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-bold text-gray-700 hover:text-primary-700 transition-colors"
             >
               Masuk
             </Link>
@@ -390,6 +399,9 @@ export default function LandingPage() {
             <span>© 2026 TokoWA. Untuk UMKM Indonesia.</span>
           </div>
           <div className="flex flex-wrap items-center gap-6">
+            <Link href="/explore" className="hover:text-primary-600 transition-colors font-semibold text-gray-700">
+              Explore Toko Terdekat
+            </Link>
             <Link href="/terms" className="hover:text-primary-600 transition-colors">
               Ketentuan Layanan
             </Link>

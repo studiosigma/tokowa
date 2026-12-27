@@ -116,6 +116,11 @@ Mohon diproses, terima kasih!',
   origin_city_id INTEGER REFERENCES public.cities(id),
   table_ordering_enabled BOOLEAN NOT NULL DEFAULT false,
   table_count INTEGER NOT NULL DEFAULT 10,
+  latitude DOUBLE PRECISION,
+  longitude DOUBLE PRECISION,
+  store_category VARCHAR(80) NOT NULL DEFAULT 'Umum',
+  area_label VARCHAR(120) NOT NULL DEFAULT '',
+  is_discoverable BOOLEAN NOT NULL DEFAULT false,
   created_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
@@ -129,7 +134,16 @@ ALTER TABLE public.stores
   ADD COLUMN IF NOT EXISTS origin_province_id INTEGER REFERENCES public.provinces(id),
   ADD COLUMN IF NOT EXISTS origin_city_id INTEGER REFERENCES public.cities(id),
   ADD COLUMN IF NOT EXISTS table_ordering_enabled BOOLEAN NOT NULL DEFAULT false,
-  ADD COLUMN IF NOT EXISTS table_count INTEGER NOT NULL DEFAULT 10;
+  ADD COLUMN IF NOT EXISTS table_count INTEGER NOT NULL DEFAULT 10,
+  ADD COLUMN IF NOT EXISTS latitude DOUBLE PRECISION,
+  ADD COLUMN IF NOT EXISTS longitude DOUBLE PRECISION,
+  ADD COLUMN IF NOT EXISTS store_category VARCHAR(80) NOT NULL DEFAULT 'Umum',
+  ADD COLUMN IF NOT EXISTS area_label VARCHAR(120) NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS is_discoverable BOOLEAN NOT NULL DEFAULT false;
+
+CREATE INDEX IF NOT EXISTS idx_stores_active_discoverable
+  ON public.stores (is_active, is_discoverable)
+  WHERE is_active = true AND is_discoverable = true;
 
 CREATE TABLE IF NOT EXISTS public.products (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
@@ -539,6 +553,91 @@ CREATE POLICY "Authenticated users upload own store images"
     )
   );
 
+-- 8. Explore Nearby Stores RPC (Privacy-safe Haversine without returning raw coordinates)
+CREATE OR REPLACE FUNCTION public.explore_stores(
+  p_lat DOUBLE PRECISION DEFAULT NULL,
+  p_lng DOUBLE PRECISION DEFAULT NULL,
+  p_city_id INTEGER DEFAULT NULL,
+  p_category TEXT DEFAULT NULL,
+  p_search TEXT DEFAULT NULL
+)
+RETURNS TABLE (
+  id UUID,
+  store_name VARCHAR,
+  slug VARCHAR,
+  store_description TEXT,
+  logo_url TEXT,
+  is_verified BOOLEAN,
+  store_category VARCHAR,
+  area_label VARCHAR,
+  table_ordering_enabled BOOLEAN,
+  origin_city_id INTEGER,
+  city_name VARCHAR,
+  province_name VARCHAR,
+  product_count BIGINT,
+  distance_km DOUBLE PRECISION
+)
+LANGUAGE sql
+STABLE
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+  SELECT
+    s.id,
+    s.store_name,
+    s.slug,
+    s.store_description,
+    s.logo_url,
+    s.is_verified,
+    s.store_category,
+    s.area_label,
+    s.table_ordering_enabled,
+    s.origin_city_id,
+    c.name AS city_name,
+    p.name AS province_name,
+    (
+      SELECT COUNT(*)
+      FROM public.products pr
+      WHERE pr.store_id = s.id AND pr.is_active = true
+    ) AS product_count,
+    CASE
+      WHEN p_lat IS NOT NULL AND p_lng IS NOT NULL AND s.latitude IS NOT NULL AND s.longitude IS NOT NULL
+      THEN ROUND((
+        6371.0 * acos(
+          LEAST(1.0, GREATEST(-1.0,
+            cos(radians(p_lat)) * cos(radians(s.latitude)) * cos(radians(s.longitude) - radians(p_lng))
+            + sin(radians(p_lat)) * sin(radians(s.latitude))
+          ))
+        )
+      )::numeric, 2)::double precision
+      ELSE NULL
+    END AS distance_km
+  FROM public.stores s
+  LEFT JOIN public.cities c ON c.id = s.origin_city_id
+  LEFT JOIN public.provinces p ON p.id = s.origin_province_id
+  WHERE s.is_active = true
+    AND s.is_discoverable = true
+    AND (p_city_id IS NULL OR s.origin_city_id = p_city_id)
+    AND (p_category IS NULL OR p_category = '' OR p_category = 'Semua' OR s.store_category = p_category)
+    AND (
+      p_search IS NULL
+      OR trim(p_search) = ''
+      OR s.store_name ILIKE '%' || trim(p_search) || '%'
+      OR s.store_description ILIKE '%' || trim(p_search) || '%'
+      OR s.area_label ILIKE '%' || trim(p_search) || '%'
+      OR COALESCE(c.name, '') ILIKE '%' || trim(p_search) || '%'
+    )
+  ORDER BY
+    distance_km ASC NULLS LAST,
+    s.is_verified DESC,
+    product_count DESC,
+    s.created_at DESC
+  LIMIT 100;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.explore_stores(DOUBLE PRECISION, DOUBLE PRECISION, INTEGER, TEXT, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.explore_stores(DOUBLE PRECISION, DOUBLE PRECISION, INTEGER, TEXT, TEXT) TO anon, authenticated;
+
 DROP POLICY IF EXISTS "Authenticated users update own store images" ON storage.objects;
 CREATE POLICY "Authenticated users update own store images"
   ON storage.objects FOR UPDATE TO authenticated
@@ -573,6 +672,91 @@ CREATE POLICY "Authenticated users update own store images"
     )
   );
 
+-- 8. Explore Nearby Stores RPC (Privacy-safe Haversine without returning raw coordinates)
+CREATE OR REPLACE FUNCTION public.explore_stores(
+  p_lat DOUBLE PRECISION DEFAULT NULL,
+  p_lng DOUBLE PRECISION DEFAULT NULL,
+  p_city_id INTEGER DEFAULT NULL,
+  p_category TEXT DEFAULT NULL,
+  p_search TEXT DEFAULT NULL
+)
+RETURNS TABLE (
+  id UUID,
+  store_name VARCHAR,
+  slug VARCHAR,
+  store_description TEXT,
+  logo_url TEXT,
+  is_verified BOOLEAN,
+  store_category VARCHAR,
+  area_label VARCHAR,
+  table_ordering_enabled BOOLEAN,
+  origin_city_id INTEGER,
+  city_name VARCHAR,
+  province_name VARCHAR,
+  product_count BIGINT,
+  distance_km DOUBLE PRECISION
+)
+LANGUAGE sql
+STABLE
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+  SELECT
+    s.id,
+    s.store_name,
+    s.slug,
+    s.store_description,
+    s.logo_url,
+    s.is_verified,
+    s.store_category,
+    s.area_label,
+    s.table_ordering_enabled,
+    s.origin_city_id,
+    c.name AS city_name,
+    p.name AS province_name,
+    (
+      SELECT COUNT(*)
+      FROM public.products pr
+      WHERE pr.store_id = s.id AND pr.is_active = true
+    ) AS product_count,
+    CASE
+      WHEN p_lat IS NOT NULL AND p_lng IS NOT NULL AND s.latitude IS NOT NULL AND s.longitude IS NOT NULL
+      THEN ROUND((
+        6371.0 * acos(
+          LEAST(1.0, GREATEST(-1.0,
+            cos(radians(p_lat)) * cos(radians(s.latitude)) * cos(radians(s.longitude) - radians(p_lng))
+            + sin(radians(p_lat)) * sin(radians(s.latitude))
+          ))
+        )
+      )::numeric, 2)::double precision
+      ELSE NULL
+    END AS distance_km
+  FROM public.stores s
+  LEFT JOIN public.cities c ON c.id = s.origin_city_id
+  LEFT JOIN public.provinces p ON p.id = s.origin_province_id
+  WHERE s.is_active = true
+    AND s.is_discoverable = true
+    AND (p_city_id IS NULL OR s.origin_city_id = p_city_id)
+    AND (p_category IS NULL OR p_category = '' OR p_category = 'Semua' OR s.store_category = p_category)
+    AND (
+      p_search IS NULL
+      OR trim(p_search) = ''
+      OR s.store_name ILIKE '%' || trim(p_search) || '%'
+      OR s.store_description ILIKE '%' || trim(p_search) || '%'
+      OR s.area_label ILIKE '%' || trim(p_search) || '%'
+      OR COALESCE(c.name, '') ILIKE '%' || trim(p_search) || '%'
+    )
+  ORDER BY
+    distance_km ASC NULLS LAST,
+    s.is_verified DESC,
+    product_count DESC,
+    s.created_at DESC
+  LIMIT 100;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.explore_stores(DOUBLE PRECISION, DOUBLE PRECISION, INTEGER, TEXT, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.explore_stores(DOUBLE PRECISION, DOUBLE PRECISION, INTEGER, TEXT, TEXT) TO anon, authenticated;
+
 DROP POLICY IF EXISTS "Authenticated users delete own store images" ON storage.objects;
 CREATE POLICY "Authenticated users delete own store images"
   ON storage.objects FOR DELETE TO authenticated
@@ -591,3 +775,88 @@ CREATE POLICY "Authenticated users delete own store images"
       OR (SELECT private.is_admin())
     )
   );
+
+-- 8. Explore Nearby Stores RPC (Privacy-safe Haversine without returning raw coordinates)
+CREATE OR REPLACE FUNCTION public.explore_stores(
+  p_lat DOUBLE PRECISION DEFAULT NULL,
+  p_lng DOUBLE PRECISION DEFAULT NULL,
+  p_city_id INTEGER DEFAULT NULL,
+  p_category TEXT DEFAULT NULL,
+  p_search TEXT DEFAULT NULL
+)
+RETURNS TABLE (
+  id UUID,
+  store_name VARCHAR,
+  slug VARCHAR,
+  store_description TEXT,
+  logo_url TEXT,
+  is_verified BOOLEAN,
+  store_category VARCHAR,
+  area_label VARCHAR,
+  table_ordering_enabled BOOLEAN,
+  origin_city_id INTEGER,
+  city_name VARCHAR,
+  province_name VARCHAR,
+  product_count BIGINT,
+  distance_km DOUBLE PRECISION
+)
+LANGUAGE sql
+STABLE
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+  SELECT
+    s.id,
+    s.store_name,
+    s.slug,
+    s.store_description,
+    s.logo_url,
+    s.is_verified,
+    s.store_category,
+    s.area_label,
+    s.table_ordering_enabled,
+    s.origin_city_id,
+    c.name AS city_name,
+    p.name AS province_name,
+    (
+      SELECT COUNT(*)
+      FROM public.products pr
+      WHERE pr.store_id = s.id AND pr.is_active = true
+    ) AS product_count,
+    CASE
+      WHEN p_lat IS NOT NULL AND p_lng IS NOT NULL AND s.latitude IS NOT NULL AND s.longitude IS NOT NULL
+      THEN ROUND((
+        6371.0 * acos(
+          LEAST(1.0, GREATEST(-1.0,
+            cos(radians(p_lat)) * cos(radians(s.latitude)) * cos(radians(s.longitude) - radians(p_lng))
+            + sin(radians(p_lat)) * sin(radians(s.latitude))
+          ))
+        )
+      )::numeric, 2)::double precision
+      ELSE NULL
+    END AS distance_km
+  FROM public.stores s
+  LEFT JOIN public.cities c ON c.id = s.origin_city_id
+  LEFT JOIN public.provinces p ON p.id = s.origin_province_id
+  WHERE s.is_active = true
+    AND s.is_discoverable = true
+    AND (p_city_id IS NULL OR s.origin_city_id = p_city_id)
+    AND (p_category IS NULL OR p_category = '' OR p_category = 'Semua' OR s.store_category = p_category)
+    AND (
+      p_search IS NULL
+      OR trim(p_search) = ''
+      OR s.store_name ILIKE '%' || trim(p_search) || '%'
+      OR s.store_description ILIKE '%' || trim(p_search) || '%'
+      OR s.area_label ILIKE '%' || trim(p_search) || '%'
+      OR COALESCE(c.name, '') ILIKE '%' || trim(p_search) || '%'
+    )
+  ORDER BY
+    distance_km ASC NULLS LAST,
+    s.is_verified DESC,
+    product_count DESC,
+    s.created_at DESC
+  LIMIT 100;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.explore_stores(DOUBLE PRECISION, DOUBLE PRECISION, INTEGER, TEXT, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.explore_stores(DOUBLE PRECISION, DOUBLE PRECISION, INTEGER, TEXT, TEXT) TO anon, authenticated;

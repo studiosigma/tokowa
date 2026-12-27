@@ -161,6 +161,11 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
           announcementText: data.announcement_text || '',
           tableOrderingEnabled: Boolean(data.table_ordering_enabled),
           tableCount: Number(data.table_count || 10),
+          storeCategory: data.store_category || 'Umum',
+          areaLabel: data.area_label || '',
+          isDiscoverable: Boolean(data.is_discoverable),
+          latitude: typeof data.latitude === 'number' ? data.latitude : null,
+          longitude: typeof data.longitude === 'number' ? data.longitude : null,
         });
       }
 

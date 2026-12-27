@@ -7,7 +7,7 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { useFeedbackStore } from '../../store/useFeedbackStore';
 import { createClient } from '../../lib/supabase/client';
-import { isMockMode, isSupabaseConfigured, normalizeWhatsAppNumber } from '../../lib/env';
+import { isMockMode, isReservedStoreSlug, isSupabaseConfigured, normalizeWhatsAppNumber } from '../../lib/env';
 
 export default function SetupWizard() {
   const router = useRouter();
@@ -134,6 +134,10 @@ export default function SetupWizard() {
 
     if (!sanitizedSlug) {
       showToast('URL identitas toko tidak valid.', 'warning');
+      return;
+    }
+    if (isReservedStoreSlug(sanitizedSlug)) {
+      showToast(`URL "${sanitizedSlug}" dicadangkan sistem TokoWA. Silakan pilih URL lain.`, 'warning');
       return;
     }
 

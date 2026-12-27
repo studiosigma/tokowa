@@ -31,3 +31,36 @@ export function normalizeWhatsAppNumber(raw: string): string {
   if (digits.startsWith('8')) return '62' + digits;
   return digits;
 }
+
+export const STORE_CATEGORIES = [
+  'Kuliner & Minuman',
+  'Sembako & Harian',
+  'Fashion & Aksesoris',
+  'Kecantikan & Kesehatan',
+  'Elektronik & Gadget',
+  'Hobi & Rumah Tangga',
+  'Jasa & Lainnya',
+  'Umum',
+] as const;
+
+export const RESERVED_STORE_SLUGS = new Set([
+  'admin',
+  'api',
+  'auth',
+  'dashboard',
+  'delete-account',
+  'explore',
+  'forgot-password',
+  'login',
+  'offline',
+  'privacy',
+  'reset-password',
+  'robots.txt',
+  'setup',
+  'sitemap.xml',
+  'terms',
+]);
+
+export function isReservedStoreSlug(slug: string): boolean {
+  return RESERVED_STORE_SLUGS.has((slug || '').trim().toLowerCase());
+}

@@ -18,6 +18,11 @@ interface StoreSettings {
   announcementText?: string;
   tableOrderingEnabled?: boolean;
   tableCount?: number;
+  storeCategory?: string;
+  areaLabel?: string;
+  isDiscoverable?: boolean;
+  latitude?: number | null;
+  longitude?: number | null;
 }
 
 interface SettingsState {
@@ -56,6 +61,11 @@ export const useSettingsStore = create<SettingsState>()(
         announcementText: '🚚 Gratis Ongkir se-Jawa dengan minimal belanja Rp200rb | ⚡ Flash Sale sedang berlangsung!',
         tableOrderingEnabled: false,
         tableCount: 10,
+        storeCategory: 'Umum',
+        areaLabel: '',
+        isDiscoverable: false,
+        latitude: null,
+        longitude: null,
       },
       updateSettings: (newSettings) => set((state) => ({
         settings: { ...state.settings, ...newSettings }
