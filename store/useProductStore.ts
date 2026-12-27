@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
+import { ProductVariantGroup } from '@/lib/variants';
+
 export interface Product {
   id: string;
   store_id: string;
@@ -15,6 +17,8 @@ export interface Product {
   discount_price?: number | null;
   discount_until?: string | null;
   is_active?: boolean;
+  variants?: ProductVariantGroup[] | null;
+  allow_item_note?: boolean;
 }
 
 interface ProductState {

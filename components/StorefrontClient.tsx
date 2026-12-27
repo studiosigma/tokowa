@@ -1,13 +1,20 @@
 "use client";
 
 import { useState, useEffect, useMemo } from 'react';
-import { Plus, Minus, Image as ImageIcon, Flame, Store as StoreIcon, X, Check, LayoutDashboard, ArrowUpDown, RotateCcw, UtensilsCrossed } from 'lucide-react';
+import { Plus, Minus, Image as ImageIcon, Flame, Store as StoreIcon, X, Check, LayoutDashboard, ArrowUpDown, RotateCcw, UtensilsCrossed, Layers, MessageSquare } from 'lucide-react';
 import Countdown from 'react-countdown';
 import Link from 'next/link';
-import { useCartStore } from '../store/useCartStore';
+import { useCartStore, getCartItemKey } from '../store/useCartStore';
 import { useSearchStore } from '../store/useSearchStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { useFeedbackStore } from '../store/useFeedbackStore';
+import {
+  normalizeVariantGroups,
+  getDefaultSelectedVariants,
+  computeVariantExtra,
+  buildCartItemKey,
+  SelectedCartVariant,
+} from '../lib/variants';
 import TestimonialSlider from './TestimonialSlider';
 
 const formatRupiah = (number: number) => {
@@ -17,10 +24,13 @@ const formatRupiah = (number: number) => {
 export default function StorefrontClient({ storeData, initialProducts }: { storeData: any, initialProducts: any[] }) {
   const [selectedProduct, setSelectedProduct] = useState<any>(null);
   const [modalQty, setModalQty] = useState(1);
+  const [modalSelectedVariants, setModalSelectedVariants] = useState<Record<string, SelectedCartVariant>>({});
+  const [modalNote, setModalNote] = useState('');
   const [sortBy, setSortBy] = useState<'default' | 'cheapest' | 'expensive' | 'discount'>('default');
   const cartItems = useCartStore((state) => state.items);
   const addToCart = useCartStore((state) => state.addToCart);
   const decrementOrRemove = useCartStore((state) => state.decrementOrRemove);
+  const openCartDrawer = useCartStore((state) => state.openDrawer);
   const setActiveStore = useCartStore((state) => state.setActiveStore);
   const tableNumberByStore = useCartStore((state) => state.tableNumberByStore);
   const orderModeByStore = useCartStore((state) => state.orderModeByStore);
@@ -98,9 +108,33 @@ export default function StorefrontClient({ storeData, initialProducts }: { store
     return filtered;
   }, [initialProducts, activeCategory, searchQuery, sortBy]);
 
+  const getProductCartQty = (productId: string | number) => {
+    return cartItems
+      .filter((item) => String(item.id) === String(productId))
+      .reduce((sum, item) => sum + item.quantity, 0);
+  };
+
+  const openProductModal = (product: any) => {
+    setModalQty(1);
+    const groups = normalizeVariantGroups(product.variants);
+    const defaults = getDefaultSelectedVariants(groups);
+    const initialMap: Record<string, SelectedCartVariant> = {};
+    defaults.forEach((entry) => {
+      initialMap[entry.group] = entry;
+    });
+    setModalSelectedVariants(initialMap);
+    setModalNote('');
+    setSelectedProduct(product);
+  };
+
   const handleQuickAdd = (product: any) => {
-    const existing = cartItems.find((item) => item.id === product.id);
-    if (existing && existing.quantity >= product.stock) {
+    const groups = normalizeVariantGroups(product.variants);
+    if (groups.length > 0) {
+      openProductModal(product);
+      return;
+    }
+
+    if (getProductCartQty(product.id) >= product.stock) {
       showToast(`Stok maksimal untuk ${product.name} (${product.stock} unit) sudah di keranjang.`, 'warning');
       return;
     }
@@ -116,10 +150,26 @@ export default function StorefrontClient({ storeData, initialProducts }: { store
     showToast(`${product.name} ditambahkan ke keranjang.`, 'success');
   };
 
-  const openProductModal = (product: any) => {
-    setModalQty(1);
-    setSelectedProduct(product);
-  };
+  const modalVariantGroups = useMemo(
+    () => (selectedProduct ? normalizeVariantGroups(selectedProduct.variants) : []),
+    [selectedProduct]
+  );
+
+  const modalSelectedList = useMemo(
+    () =>
+      modalVariantGroups
+        .map((group) => modalSelectedVariants[group.name])
+        .filter((v): v is SelectedCartVariant => Boolean(v)),
+    [modalVariantGroups, modalSelectedVariants]
+  );
+
+  const modalVariantExtra = useMemo(
+    () => computeVariantExtra(modalSelectedList),
+    [modalSelectedList]
+  );
+
+  const modalBasePrice = selectedProduct ? getEffectivePrice(selectedProduct) : 0;
+  const modalUnitPrice = modalBasePrice + modalVariantExtra;
 
   return (
     <div className="flex flex-col gap-6 md:gap-8">
@@ -310,7 +360,10 @@ export default function StorefrontClient({ storeData, initialProducts }: { store
       {/* Product Grid */}
     <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4 md:gap-6 pb-16">
         {filteredProducts.map((product) => {
-          const cartItem = cartItems.find((item) => item.id === product.id);
+          const productCartLines = cartItems.filter((item) => String(item.id) === String(product.id));
+          const totalInCartQty = productCartLines.reduce((sum, item) => sum + item.quantity, 0);
+          const productVariantGroups = normalizeVariantGroups(product.variants);
+          const hasVariants = productVariantGroups.length > 0;
           const discountPercent = getDiscountPercent(product);
           const isFlashSale = isActiveFlashSale(product);
 
@@ -367,6 +420,13 @@ export default function StorefrontClient({ storeData, initialProducts }: { store
               <p className="text-[11px] text-gray-400 mt-2 font-bold uppercase tracking-tight">
                 {product.unit} {product.weight > 0 && `• ${product.weight >= 1000 ? `${(product.weight / 1000).toFixed(1)}kg` : `${product.weight}g`}`}
               </p>
+
+              {hasVariants && (
+                <span className="mt-1.5 inline-flex items-center gap-1 w-fit px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10px] font-bold">
+                  <Layers className="w-2.5 h-2.5" />
+                  {productVariantGroups.length} Pilihan Varian
+                </span>
+              )}
               
               <div className="mt-auto pt-4 flex items-center justify-between gap-2">
                 <div className="flex flex-col min-w-0">
@@ -387,27 +447,33 @@ export default function StorefrontClient({ storeData, initialProducts }: { store
                 </div>
                 
                 {product.stock > 0 && isStoreActive ? (
-                  cartItem ? (
+                  totalInCartQty > 0 ? (
                     <div
                       onClick={(e) => e.stopPropagation()}
                       className="flex items-center bg-primary-50 border border-primary-200 rounded-2xl p-0.5 shrink-0"
                     >
                       <button
                         type="button"
-                        onClick={() => decrementOrRemove(product.id)}
+                        onClick={() => {
+                          if (productCartLines.length === 1) {
+                            decrementOrRemove(getCartItemKey(productCartLines[0]));
+                          } else {
+                            openCartDrawer();
+                          }
+                        }}
                         className="w-7 h-7 flex items-center justify-center rounded-xl text-primary-700 hover:bg-white transition-colors"
                         aria-label={`Kurangi ${product.name}`}
                       >
                         <Minus className="w-3.5 h-3.5" />
                       </button>
                       <span className="w-6 text-center text-xs font-black text-primary-700">
-                        {cartItem.quantity}
+                        {totalInCartQty}
                       </span>
                       <button
                         type="button"
                         onClick={() => handleQuickAdd(product)}
                         className="w-7 h-7 flex items-center justify-center rounded-xl bg-primary-500 text-white hover:bg-primary-600 transition-colors"
-                        aria-label={`Tambah ${product.name}`}
+                        aria-label={hasVariants ? `Pilih varian ${product.name}` : `Tambah ${product.name}`}
                       >
                         <Plus className="w-3.5 h-3.5" />
                       </button>
@@ -418,7 +484,7 @@ export default function StorefrontClient({ storeData, initialProducts }: { store
                         e.stopPropagation();
                         handleQuickAdd(product);
                       }}
-                      aria-label={`Tambah ${product.name} ke keranjang`}
+                      aria-label={hasVariants ? `Pilih varian ${product.name}` : `Tambah ${product.name} ke keranjang`}
                       className="w-10 h-10 shrink-0 bg-primary-500 text-white rounded-2xl flex items-center justify-center hover:bg-primary-600 active:scale-90 transition-all shadow-lg shadow-primary-500/20 focus:outline-none ring-offset-2 focus:ring-2 focus:ring-primary-500"
                     >
                       <Plus className="w-6 h-6" />
@@ -541,25 +607,104 @@ export default function StorefrontClient({ storeData, initialProducts }: { store
                 </div>
 
                 {/* Pricing */}
-                <div className="mb-6 bg-gray-50 p-4 rounded-2xl border border-gray-100 flex items-center justify-between">
-                  <span className="text-sm font-bold text-gray-500">Harga</span>
+                <div className="mb-5 bg-gray-50 p-4 rounded-2xl border border-gray-100 flex items-center justify-between">
+                  <div>
+                    <span className="text-sm font-bold text-gray-500">Harga Satuan</span>
+                    {modalVariantExtra > 0 && (
+                      <p className="text-[11px] font-bold text-emerald-600 mt-0.5">
+                        Termasuk +{formatRupiah(modalVariantExtra)} opsi varian
+                      </p>
+                    )}
+                  </div>
                   <div className="flex flex-col items-end">
                     {selectedProduct.discount_price && selectedProduct.discount_until && new Date(selectedProduct.discount_until) > new Date() ? (
                       <>
                         <span className="text-xs text-gray-400 line-through font-bold">
-                          {formatRupiah(selectedProduct.price)}
+                          {formatRupiah(selectedProduct.price + modalVariantExtra)}
                         </span>
                         <span className="text-orange-600 font-black text-2xl tracking-tighter">
-                          {formatRupiah(selectedProduct.discount_price)}
+                          {formatRupiah(modalUnitPrice)}
                         </span>
                       </>
                     ) : (
                       <span className="text-primary-600 font-black text-2xl tracking-tight">
-                        {formatRupiah(selectedProduct.price)}
+                        {formatRupiah(modalUnitPrice)}
                       </span>
                     )}
                   </div>
                 </div>
+
+                {/* Variant Selectors */}
+                {modalVariantGroups.length > 0 && (
+                  <div className="mb-5 space-y-4">
+                    {modalVariantGroups.map((group) => {
+                      const activeOption = modalSelectedVariants[group.name]?.option;
+                      return (
+                        <div key={group.name} className="space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-extrabold text-gray-800 uppercase tracking-wider">
+                              {group.name}
+                            </span>
+                            <span className="text-[10px] font-bold text-primary-700 bg-primary-50 px-2 py-0.5 rounded-full">
+                              Pilih 1
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            {group.options.map((opt) => {
+                              const isSelected = activeOption === opt.label;
+                              return (
+                                <button
+                                  key={opt.label}
+                                  type="button"
+                                  onClick={() =>
+                                    setModalSelectedVariants((prev) => ({
+                                      ...prev,
+                                      [group.name]: {
+                                        group: group.name,
+                                        option: opt.label,
+                                        price_delta: opt.price_delta,
+                                      },
+                                    }))
+                                  }
+                                  className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 ${
+                                    isSelected
+                                      ? 'bg-primary-50 border-primary-500 text-primary-700 ring-1 ring-primary-500 shadow-xs'
+                                      : 'bg-white border-gray-200 text-gray-700 hover:border-gray-300'
+                                  }`}
+                                >
+                                  <span>{opt.label}</span>
+                                  {opt.price_delta > 0 && (
+                                    <span className={`text-[10px] font-black ${isSelected ? 'text-primary-600' : 'text-gray-400'}`}>
+                                      +{formatRupiah(opt.price_delta)}
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Per-item Buyer Note */}
+                {selectedProduct.allow_item_note !== false && (
+                  <div className="mb-5">
+                    <label className="text-xs font-extrabold text-gray-800 uppercase tracking-wider flex items-center gap-1.5 mb-2">
+                      <MessageSquare className="w-3.5 h-3.5 text-primary-600" />
+                      Catatan Menu (Opsional)
+                    </label>
+                    <input
+                      type="text"
+                      value={modalNote}
+                      maxLength={200}
+                      onChange={(e) => setModalNote(e.target.value)}
+                      placeholder="Cth: Less sugar, tanpa biji, es dipisah..."
+                      className="w-full px-3.5 py-2.5 text-xs font-medium bg-gray-50 border border-gray-200 rounded-xl focus:border-primary-500 focus:bg-white outline-none text-gray-800"
+                    />
+                  </div>
+                )}
 
                 {/* Description */}
                 {selectedProduct.description ? (
@@ -594,7 +739,10 @@ export default function StorefrontClient({ storeData, initialProducts }: { store
                     <span className="w-8 text-center text-sm font-black text-gray-900">{modalQty}</span>
                     <button
                       type="button"
-                      onClick={() => setModalQty((q) => Math.min(selectedProduct.stock, q + 1))}
+                      onClick={() => {
+                        const remaining = Math.max(1, selectedProduct.stock - getProductCartQty(selectedProduct.id));
+                        setModalQty((q) => Math.min(remaining, q + 1));
+                      }}
                       className="w-8 h-8 bg-white border border-gray-200 rounded-xl flex items-center justify-center text-gray-600 hover:text-primary-600"
                     >
                       <Plus className="w-4 h-4" />
@@ -606,24 +754,26 @@ export default function StorefrontClient({ storeData, initialProducts }: { store
               <button
                 disabled={selectedProduct.stock <= 0 || !isStoreActive}
                 onClick={() => {
-                  const unitPrice = getEffectivePrice(selectedProduct);
-                  const existing = cartItems.find((i) => i.id === selectedProduct.id);
-                  const availableToAdd = selectedProduct.stock - (existing?.quantity || 0);
+                  const availableToAdd = selectedProduct.stock - getProductCartQty(selectedProduct.id);
                   if (availableToAdd <= 0) {
                     showToast(`Stok maksimal ${selectedProduct.name} sudah di keranjang.`, 'warning');
                     return;
                   }
                   const addCount = Math.min(modalQty, availableToAdd);
-                  for (let i = 0; i < addCount; i++) {
-                    addToCart({
-                      id: selectedProduct.id,
-                      name: selectedProduct.name,
-                      price: unitPrice,
-                      image: selectedProduct.image_url,
-                      weight: selectedProduct.weight || 0,
-                      stock: selectedProduct.stock,
-                    });
-                  }
+                  const cleanNote = modalNote.trim();
+                  const cartKey = buildCartItemKey(selectedProduct.id, modalSelectedList, cleanNote);
+                  addToCart({
+                    id: selectedProduct.id,
+                    cartKey,
+                    name: selectedProduct.name,
+                    price: modalUnitPrice,
+                    image: selectedProduct.image_url,
+                    weight: selectedProduct.weight || 0,
+                    stock: selectedProduct.stock,
+                    selectedVariants: modalSelectedList,
+                    note: cleanNote || undefined,
+                    quantity: addCount,
+                  });
                   showToast(`${addCount}x ${selectedProduct.name} ditambahkan ke keranjang.`, 'success');
                   setSelectedProduct(null);
                 }}
@@ -638,7 +788,7 @@ export default function StorefrontClient({ storeData, initialProducts }: { store
                 ) : selectedProduct.stock > 0 ? (
                   <>
                     <Plus className="w-5 h-5" />
-                    Tambah ke Keranjang • {formatRupiah(getEffectivePrice(selectedProduct) * modalQty)}
+                    Tambah ke Keranjang • {formatRupiah(modalUnitPrice * modalQty)}
                   </>
                 ) : (
                   'Stok Habis'

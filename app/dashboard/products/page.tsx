@@ -1,13 +1,15 @@
 "use client";
 
 import { useState, useEffect, useMemo } from 'react';
-import { Plus, Minus, Download, Edit, Trash2, X, Image as ImageIcon, Box, Tag, Settings2, Loader2, FileUp, AlertCircle, Sparkles, Search, Eye, EyeOff, ArrowUpDown, Copy, Zap } from 'lucide-react';
+import { Plus, Minus, Download, Edit, Trash2, X, Image as ImageIcon, Box, Tag, Settings2, Loader2, FileUp, AlertCircle, Sparkles, Search, Eye, EyeOff, ArrowUpDown, Copy, Zap, Layers } from 'lucide-react';
 import { useProductStore } from '../../../store/useProductStore';
 import { createClient } from '../../../lib/supabase/client';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { useFeedbackStore } from '../../../store/useFeedbackStore';
 import { isMockMode } from '../../../lib/env';
 import { compressImageFile, sanitizeStorageFileName } from '../../../lib/imageCompression';
+import VariantGroupsEditor from '../../../components/VariantGroupsEditor';
+import { ProductVariantGroup, normalizeVariantGroups } from '../../../lib/variants';
 import * as XLSX from 'xlsx';
 
 const toLocalDateTimeInput = (isoString: string) => {
@@ -148,7 +150,9 @@ const [editingId, setEditingId] = useState<string | null>(null);
 const [isSubmitting, setIsSubmitting] = useState(false);
 const [formData, setFormData] = useState({
   name: '', price: '', description: '', image_url: '', category: 'Sayuran', stock: '0', weight: '0',
-  discount_price: '', discount_until: ''
+  discount_price: '', discount_until: '',
+  variants: [] as ProductVariantGroup[],
+  allow_item_note: true,
 });
 
 const [isImportModalOpen, setIsImportModalOpen] = useState(false);
@@ -168,6 +172,8 @@ const createEmptyFormData = () => ({
   weight: '0',
   discount_price: '',
   discount_until: '',
+  variants: [] as ProductVariantGroup[],
+  allow_item_note: true,
 });
 
 const openAddModal = () => {
@@ -191,6 +197,16 @@ const validateProductForm = () => {
       return false;
     }
   }
+  for (const group of formData.variants) {
+    if (!group.name.trim()) {
+      showToast('Nama grup varian tidak boleh kosong (atau hapus grup tersebut).', 'warning');
+      return false;
+    }
+    if (group.options.length === 0 || group.options.some((opt) => !opt.label.trim())) {
+      showToast(`Setiap opsi pada grup varian "${group.name}" wajib diisi labelnya.`, 'warning');
+      return false;
+    }
+  }
   return true;
 };
 
@@ -205,7 +221,9 @@ const handleEditClick = (product: any) => {
     stock: product.stock.toString(),
     weight: (product.weight || 0).toString(),
     discount_price: (product.discount_price || '').toString(),
-    discount_until: product.discount_until ? toLocalDateTimeInput(product.discount_until) : ''
+    discount_until: product.discount_until ? toLocalDateTimeInput(product.discount_until) : '',
+    variants: normalizeVariantGroups(product.variants),
+    allow_item_note: product.allow_item_note !== false,
   });
   setIsEditModalOpen(true);
 };
@@ -217,6 +235,7 @@ const handleUpdateProduct = async (e: React.FormEvent) => {
 
   setIsSubmitting(true);
   try {
+    const normalizedVariants = normalizeVariantGroups(formData.variants);
     const updatedData = {
       name: formData.name,
       price: Number(formData.price),
@@ -226,7 +245,9 @@ const handleUpdateProduct = async (e: React.FormEvent) => {
       description: formData.description,
       weight: Number(formData.weight),
       discount_price: formData.discount_price ? Number(formData.discount_price) : null,
-      discount_until: formData.discount_until ? new Date(formData.discount_until).toISOString() : null
+      discount_until: formData.discount_until ? new Date(formData.discount_until).toISOString() : null,
+      variants: normalizedVariants,
+      allow_item_note: formData.allow_item_note,
     };
 
     if (!isMockMode()) {
@@ -274,7 +295,9 @@ const handleCreateProduct = async (e: React.FormEvent) => {
       weight: Number(formData.weight),
       discount_price: formData.discount_price ? Number(formData.discount_price) : null,
       discount_until: formData.discount_until ? new Date(formData.discount_until).toISOString() : null,
-      is_active: true
+      is_active: true,
+      variants: normalizeVariantGroups(formData.variants),
+      allow_item_note: formData.allow_item_note,
     };
 
     if (isMockMode()) {
@@ -320,6 +343,8 @@ const handleDuplicateProduct = async (product: any) => {
       discount_price: product.discount_price || null,
       discount_until: product.discount_until || null,
       is_active: true,
+      variants: normalizeVariantGroups(product.variants),
+      allow_item_note: product.allow_item_note !== false,
     };
 
     if (isMockMode()) {
@@ -660,6 +685,13 @@ const renderProductFormFields = (formId: string, onSubmit: (e: React.FormEvent) 
           ))}
         </select>
       </div>
+
+      <VariantGroupsEditor
+        variants={formData.variants}
+        allowItemNote={formData.allow_item_note}
+        onVariantsChange={(next) => setFormData({ ...formData, variants: next })}
+        onAllowItemNoteChange={(next) => setFormData({ ...formData, allow_item_note: next })}
+      />
     </form>
   );
 };
@@ -1050,10 +1082,18 @@ return (
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="font-extrabold text-gray-900 text-sm truncate">{product.name}</p>
-                      <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wider mt-0.5">
-                        {product.category}
-                        {product.is_active === false && ' • Disembunyikan'}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                        <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">
+                          {product.category}
+                          {product.is_active === false && ' • Disembunyikan'}
+                        </p>
+                        {normalizeVariantGroups(product.variants).length > 0 && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                            <Layers className="w-2.5 h-2.5" />
+                            {normalizeVariantGroups(product.variants).length} Varian
+                          </span>
+                        )}
+                      </div>
                     </div>
                     <div className="flex items-center gap-0.5 shrink-0">
                       <button
@@ -1126,10 +1166,18 @@ return (
                     </td>
                     <td className="p-5">
                       <p className="font-extrabold text-gray-900">{product.name}</p>
-                      <p className="text-xs text-gray-500 font-medium mt-0.5">
-                        {product.category}
-                        {product.is_active === false && ' • Disembunyikan'}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                        <p className="text-xs text-gray-500 font-medium">
+                          {product.category}
+                          {product.is_active === false && ' • Disembunyikan'}
+                        </p>
+                        {normalizeVariantGroups(product.variants).length > 0 && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">
+                            <Layers className="w-3 h-3" />
+                            {normalizeVariantGroups(product.variants).length} Varian
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="p-5">{renderProductPrice(product)}</td>
                     <td className="p-5">
@@ -1216,7 +1264,7 @@ return (
     {/* Modal Tambah Produk */}
     {isAddModalOpen && (
       <div className="fixed inset-0 bg-gray-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-        <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden flex flex-col h-fit max-h-[90vh]">
+        <div className="bg-white rounded-2xl shadow-2xl max-w-xl w-full overflow-hidden flex flex-col h-fit max-h-[90vh]">
           <div className="flex items-center justify-between p-6 border-b border-gray-100">
             <h3 className="text-xl font-extrabold text-gray-900">Tambah Produk</h3>
             <button
@@ -1242,7 +1290,7 @@ return (
     {/* Modal Edit Produk */}
     {isEditModalOpen && (
       <div className="fixed inset-0 bg-gray-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-        <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden flex flex-col h-fit max-h-[90vh]">
+        <div className="bg-white rounded-2xl shadow-2xl max-w-xl w-full overflow-hidden flex flex-col h-fit max-h-[90vh]">
           <div className="flex items-center justify-between p-6 border-b border-gray-100">
             <h3 className="text-xl font-extrabold text-gray-900">Edit Produk</h3>
             <button

@@ -26,6 +26,7 @@ import { useAuthStore } from '../../../store/useAuthStore';
 import { useFeedbackStore } from '../../../store/useFeedbackStore';
 import { createClient } from '../../../lib/supabase/client';
 import { isMockMode, normalizeWhatsAppNumber } from '../../../lib/env';
+import { normalizeSelectedVariants, formatSelectedVariantsText } from '../../../lib/variants';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import * as XLSX from 'xlsx';
 
@@ -96,6 +97,8 @@ export default function OrdersLogPage() {
         .select(`
           quantity,
           price_at_checkout,
+          selected_variants,
+          item_note,
           products (name, image_url)
         `)
         .eq('log_id', order.id);
@@ -226,7 +229,14 @@ export default function OrdersLogPage() {
               const name = item.products?.name || 'Produk';
               const qty = Number(item.quantity) || 1;
               const subtotal = (Number(item.price_at_checkout) || 0) * qty;
-              return `• ${qty}x ${name} (${formatRupiah(subtotal)})`;
+              const variants = normalizeSelectedVariants(item.selected_variants);
+              const variantText = formatSelectedVariantsText(variants);
+              const variantPart = variantText ? ` (${variantText})` : '';
+              const notePart =
+                typeof item.item_note === 'string' && item.item_note.trim()
+                  ? `\n  Catatan: ${item.item_note.trim()}`
+                  : '';
+              return `• ${qty}x ${name}${variantPart} (${formatRupiah(subtotal)})${notePart}`;
             })
             .join('\n')
         : `• ${selectedOrder.items_count} Produk`;
@@ -664,7 +674,10 @@ export default function OrdersLogPage() {
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {orderDetails.map((item, i) => (
+                  {orderDetails.map((item, i) => {
+                    const variants = normalizeSelectedVariants(item.selected_variants);
+                    const note = typeof item.item_note === 'string' ? item.item_note.trim() : '';
+                    return (
                     <div key={i} className="flex gap-4 p-3 rounded-xl border border-gray-50 bg-gray-50/30">
                       {item.products?.image_url ? (
                         <img 
@@ -679,7 +692,24 @@ export default function OrdersLogPage() {
                       )}
                       <div className="flex-1 min-w-0">
                         <h4 className="text-sm font-bold text-gray-900 leading-tight">{item.products?.name || 'Produk Dihapus'}</h4>
-                        <div className="flex items-center gap-2 mt-1">
+                        {variants.length > 0 && (
+                          <div className="flex flex-wrap gap-1 mt-1.5">
+                            {variants.map((v, vIdx) => (
+                              <span
+                                key={`${v.group}-${vIdx}`}
+                                className="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10px] font-bold"
+                              >
+                                {v.group}: {v.option}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        {note && (
+                          <p className="mt-1.5 text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200/80 rounded-lg px-2 py-0.5 w-fit max-w-full">
+                            Catatan: {note}
+                          </p>
+                        )}
+                        <div className="flex items-center gap-2 mt-1.5">
                           <span className="text-xs font-bold text-primary-600">{formatRupiah(item.price_at_checkout)}</span>
                           <span className="text-[10px] text-gray-400 font-bold">x {item.quantity}</span>
                         </div>
@@ -688,7 +718,8 @@ export default function OrdersLogPage() {
                         <p className="text-sm font-extrabold text-gray-900">{formatRupiah(item.price_at_checkout * item.quantity)}</p>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>

@@ -1,13 +1,14 @@
 "use client";
 
-import { useCartStore } from '../store/useCartStore';
+import { useCartStore, getCartItemKey } from '../store/useCartStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useFeedbackStore } from '../store/useFeedbackStore';
 import { useEffect, useState } from 'react';
 import { createClient } from '../lib/supabase/client';
 import { isMockMode, normalizeWhatsAppNumber } from '../lib/env';
 import type { PublicStoreSummary } from '../lib/store/getStoreBySlug';
-import { X, Plus, Minus, Trash2, MessageCircle, ShoppingCart, Loader2, User, CheckCircle2, ChevronDown, ChevronUp, Tag, Package, UtensilsCrossed, Truck } from 'lucide-react';
+import { formatSelectedVariantsText } from '../lib/variants';
+import { X, Plus, Minus, Trash2, MessageCircle, ShoppingCart, Loader2, User, CheckCircle2, ChevronDown, ChevronUp, Tag, Package, UtensilsCrossed, Truck, MessageSquare, Check } from 'lucide-react';
 
 const formatRupiah = (number: number) => {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(number);
@@ -26,6 +27,7 @@ export default function CartDrawer({
     toggleDrawer,
     items,
     updateQuantity,
+    updateItemNote,
     removeFromCart,
     clearCart,
     getTotalPrice,
@@ -44,6 +46,8 @@ export default function CartDrawer({
   const [tableOrderingEnabled, setTableOrderingEnabled] = useState(
     Boolean(initialStore?.table_ordering_enabled)
   );
+  const [editingNoteKey, setEditingNoteKey] = useState<string | null>(null);
+  const [noteDraft, setNoteDraft] = useState('');
   const [isCheckingStock, setIsCheckingStock] = useState(false);
   const [buyerName, setBuyerName] = useState('');
   const [buyerAddress, setBuyerAddress] = useState('');
@@ -213,6 +217,8 @@ export default function CartDrawer({
         const rpcItems = items.map((item) => ({
           product_id: item.id,
           quantity: item.quantity,
+          selected_variants: item.selectedVariants || [],
+          note: item.note || '',
         }));
 
         const { error: rpcError } = await supabase.rpc('process_whatsapp_checkout', {
@@ -232,21 +238,34 @@ export default function CartDrawer({
             throw new Error(rpcError.message);
           }
 
+          // Agregasi jumlah per product_id karena 1 produk bisa punya beberapa varian di keranjang
+          const qtyByProduct = items.reduce<Record<string, { name: string; qty: number }>>((acc, item) => {
+            const pid = String(item.id);
+            if (!acc[pid]) {
+              acc[pid] = { name: item.name, qty: 0 };
+            }
+            acc[pid].qty += item.quantity;
+            return acc;
+          }, {});
+          const uniqueProductIds = Object.keys(qtyByProduct);
+
           // Fallback: validasi stok & catat log checkout
           const { data: latestProducts, error: fetchError } = await supabase
             .from('products')
             .select('id, name, stock')
-            .in('id', items.map((item) => item.id));
+            .in('id', uniqueProductIds);
 
           if (fetchError) throw new Error('Gagal memverifikasi stok.');
 
-          const outOfStockItems = items.filter((item) => {
-            const dbProduct = latestProducts?.find((p) => p.id === item.id);
-            return !dbProduct || dbProduct.stock < item.quantity;
-          });
+          const outOfStockNames = uniqueProductIds
+            .filter((pid) => {
+              const dbProduct = latestProducts?.find((p) => String(p.id) === pid);
+              return !dbProduct || dbProduct.stock < qtyByProduct[pid].qty;
+            })
+            .map((pid) => qtyByProduct[pid].name);
 
-          if (outOfStockItems.length > 0) {
-            const itemNames = outOfStockItems.map((i) => i.name).join(', ');
+          if (outOfStockNames.length > 0) {
+            const itemNames = outOfStockNames.join(', ');
             showToast(
               `Stok produk berikut tidak mencukupi atau habis: ${itemNames}. Silakan sesuaikan jumlah pesanan.`,
               'error',
@@ -258,13 +277,13 @@ export default function CartDrawer({
 
           // Upaya pengurangan stok (mungkin ditolak RLS jika RPC belum dipasang)
           await Promise.all(
-            items.map(async (item) => {
-              const dbProduct = latestProducts?.find((p) => p.id === item.id);
+            uniqueProductIds.map(async (pid) => {
+              const dbProduct = latestProducts?.find((p) => String(p.id) === pid);
               if (dbProduct) {
                 const { error: updateError } = await supabase
                   .from('products')
-                  .update({ stock: dbProduct.stock - item.quantity })
-                  .eq('id', item.id);
+                  .update({ stock: dbProduct.stock - qtyByProduct[pid].qty })
+                  .eq('id', pid);
                 if (updateError) {
                   console.warn('Stock update skipped due to RLS (jalankan supabase_fixes_migration.sql):', updateError.message);
                 }
@@ -290,6 +309,8 @@ export default function CartDrawer({
               product_id: item.id,
               quantity: item.quantity,
               price_at_checkout: item.price,
+              selected_variants: item.selectedVariants || [],
+              item_note: item.note || '',
             }));
             await supabase.from('order_items').insert(itemLogs);
           }
@@ -305,7 +326,12 @@ export default function CartDrawer({
       // Build items string list dynamically
       let itemsList = '';
       items.forEach((item, index) => {
-        itemsList += `${index + 1}. ${item.name} (x${item.quantity}) - ${formatRupiah(item.price * item.quantity)}\n`;
+        const variantSummary = formatSelectedVariantsText(item.selectedVariants);
+        const variantPart = variantSummary ? ` (${variantSummary})` : '';
+        itemsList += `${index + 1}. ${item.name}${variantPart} (x${item.quantity}) - ${formatRupiah(item.price * item.quantity)}\n`;
+        if (item.note && item.note.trim()) {
+          itemsList += `   _Catatan: ${item.note.trim()}_\n`;
+        }
       });
 
       // Replace the exact tag locations defined by the User in settings
@@ -436,8 +462,11 @@ export default function CartDrawer({
             </div>
           ) : (
             <div className="space-y-4">
-              {items.map((item) => (
-                <div key={item.id} className="flex gap-4 p-3 bg-white border border-gray-100 hover:border-primary-100 rounded-2xl shadow-sm transition-all duration-300 group">
+              {items.map((item) => {
+                const itemKey = getCartItemKey(item);
+                const isEditingThisNote = editingNoteKey === itemKey;
+                return (
+                <div key={itemKey} className="flex gap-4 p-3 bg-white border border-gray-100 hover:border-primary-100 rounded-2xl shadow-sm transition-all duration-300 group">
                   <div className="w-20 h-20 shrink-0 rounded-xl bg-gray-50 overflow-hidden border border-gray-50 group-hover:shadow-md transition-shadow flex items-center justify-center">
                      {item.image ? (
                        <img src={item.image} alt={item.name} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" />
@@ -448,11 +477,23 @@ export default function CartDrawer({
                   <div className="flex flex-col flex-1 min-w-0">
                     <div className="flex justify-between items-start mb-1">
                       <h3 className="text-sm font-bold text-gray-900 truncate pr-2 group-hover:text-primary-700 transition-colors">{item.name}</h3>
-                      <button onClick={() => removeFromCart(item.id)} className="text-gray-300 hover:text-red-500 p-1 transition-colors">
+                      <button onClick={() => removeFromCart(itemKey)} className="text-gray-300 hover:text-red-500 p-1 transition-colors">
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
-                    <div className="flex items-center gap-2 mb-auto">
+                    {item.selectedVariants && item.selectedVariants.length > 0 && (
+                      <div className="flex flex-wrap gap-1 mb-1.5">
+                        {item.selectedVariants.map((v, vIdx) => (
+                          <span
+                            key={`${v.group}-${vIdx}`}
+                            className="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10px] font-bold"
+                          >
+                            {v.group}: {v.option}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <div className="flex items-center gap-2 mb-1">
                        <p className="text-primary-600 font-black text-sm">{formatRupiah(item.price)}</p>
                        {item.weight > 0 && (
                          <span className="text-[9px] bg-gray-50 text-gray-400 px-2 py-0.5 rounded-lg font-black border border-gray-100 uppercase tracking-tighter">
@@ -460,14 +501,66 @@ export default function CartDrawer({
                          </span>
                        )}
                     </div>
+
+                    {/* Per-item note display or inline editor */}
+                    {isEditingThisNote ? (
+                      <div className="flex items-center gap-1.5 my-1">
+                        <input
+                          type="text"
+                          value={noteDraft}
+                          maxLength={200}
+                          autoFocus
+                          onChange={(e) => setNoteDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              updateItemNote(itemKey, noteDraft);
+                              setEditingNoteKey(null);
+                            } else if (e.key === 'Escape') {
+                              setEditingNoteKey(null);
+                            }
+                          }}
+                          placeholder="Cth: Less sugar, tanpa biji..."
+                          className="flex-1 min-w-0 px-2 py-1 text-[11px] bg-gray-50 border border-primary-300 rounded-lg outline-none text-gray-800"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            updateItemNote(itemKey, noteDraft);
+                            setEditingNoteKey(null);
+                          }}
+                          className="p-1.5 bg-primary-600 text-white rounded-lg hover:bg-primary-700"
+                          title="Simpan catatan"
+                        >
+                          <Check className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingNoteKey(itemKey);
+                          setNoteDraft(item.note || '');
+                        }}
+                        className={`text-left inline-flex items-center gap-1 text-[11px] my-1 transition-colors w-fit max-w-full ${
+                          item.note
+                            ? 'text-amber-800 bg-amber-50 border border-amber-200/80 px-2 py-0.5 rounded-lg font-medium'
+                            : 'text-gray-400 hover:text-primary-600 font-semibold'
+                        }`}
+                      >
+                        <MessageSquare className="w-3 h-3 shrink-0" />
+                        <span className="truncate">
+                          {item.note ? `Catatan: ${item.note}` : '+ Tambah catatan menu'}
+                        </span>
+                      </button>
+                    )}
                     
-                    <div className="flex items-center justify-between mt-3">
+                    <div className="flex items-center justify-between mt-2">
                       <div className="flex items-center bg-gray-100 rounded-xl p-0.5 border border-gray-100">
-                        <button onClick={() => updateQuantity(item.id, item.quantity - 1)} className="w-7 h-7 flex items-center justify-center text-gray-500 hover:bg-white hover:text-primary-600 rounded-lg transition-all shadow-sm">
+                        <button onClick={() => updateQuantity(itemKey, item.quantity - 1)} className="w-7 h-7 flex items-center justify-center text-gray-500 hover:bg-white hover:text-primary-600 rounded-lg transition-all shadow-sm">
                           <Minus className="w-3 h-3" />
                         </button>
                         <span className="w-8 text-center text-xs font-black text-gray-900">{item.quantity}</span>
-                        <button onClick={() => updateQuantity(item.id, item.quantity + 1)} className="w-7 h-7 flex items-center justify-center text-gray-500 hover:bg-white hover:text-primary-600 rounded-lg transition-all shadow-sm">
+                        <button onClick={() => updateQuantity(itemKey, item.quantity + 1)} className="w-7 h-7 flex items-center justify-center text-gray-500 hover:bg-white hover:text-primary-600 rounded-lg transition-all shadow-sm">
                           <Plus className="w-3 h-3" />
                         </button>
                       </div>
@@ -477,7 +570,8 @@ export default function CartDrawer({
                     </div>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
