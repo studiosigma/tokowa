@@ -199,7 +199,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
 
   const activeStoreSlug = isMockMode()
     ? (settings.storeSlug || 'demo-toko')
-    : (liveStoreSlug || settings.storeSlug || 'demo-toko');
+    : (settings.storeSlug || liveStoreSlug || 'demo-toko');
 
   const handleCopySidebarLink = () => {
     const storeUrl = `${getSiteUrl()}/${activeStoreSlug}`;

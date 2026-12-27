@@ -7,7 +7,7 @@ import { useSettingsStore, DEFAULT_TEMPLATE } from '../../../store/useSettingsSt
 import { useAuthStore } from '../../../store/useAuthStore';
 import { useFeedbackStore } from '../../../store/useFeedbackStore';
 import { createClient } from '../../../lib/supabase/client';
-import { isMockMode, isReservedStoreSlug, normalizeWhatsAppNumber, STORE_CATEGORIES } from '../../../lib/env';
+import { getSiteUrl, isMockMode, isReservedStoreSlug, normalizeWhatsAppNumber, STORE_CATEGORIES } from '../../../lib/env';
 import { sanitizeFontFamily, sanitizeHexColor } from '../../../lib/theme';
 import { compressImageFile, sanitizeStorageFileName } from '../../../lib/imageCompression';
 
@@ -282,7 +282,13 @@ export default function SettingsPage() {
           .update(updatePayload)
           .eq('id', user.store_id);
 
-        if (error) throw error;
+        if (error) {
+          if (error.code === '23505') {
+            setActiveTab('profile');
+            throw new Error('URL toko tersebut sudah digunakan toko lain. Silakan pilih URL lain.');
+          }
+          throw error;
+        }
       }
 
       const safeTableCountSaved = Math.min(200, Math.max(1, Number(form.tableCount) || 10));
@@ -330,6 +336,19 @@ export default function SettingsPage() {
 
   const previewThemeColor = sanitizeHexColor(form.themeColor, '#22c55e');
   const previewFontFamily = sanitizeFontFamily(form.fontFamily, 'Inter');
+  const liveOrigin = getSiteUrl();
+  const liveHost = liveOrigin.replace(/^https?:\/\//, '');
+  const suggestedSlug = form.storeName
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .trim()
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  const canUseSuggestedSlug =
+    Boolean(suggestedSlug) &&
+    suggestedSlug !== form.storeSlug &&
+    !isReservedStoreSlug(suggestedSlug);
   const renderedWaPreview = (form.messageTemplate || '')
     .replace(/\[ITEMS_LIST\]/g, '• 2x Keripik Pisang Lumer - Rp 30.000\n• 1x Sambal Roa Pedas - Rp 35.000')
     .replace(/\[TOTAL\]/g, 'Rp 65.000');
@@ -563,21 +582,41 @@ export default function SettingsPage() {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-bold text-gray-700 mb-2">Username / URL Toko (Slug)</label>
-                  <div className="relative rounded-xl shadow-sm overflow-hidden">
-                    <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none bg-gray-100 border-r border-gray-200 text-gray-500 font-medium sm:text-sm px-3">
-                      TokoWA.com/
-                    </div>
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <label className="block text-sm font-bold text-gray-700">
+                      Link Etalase / URL Toko (Slug)
+                    </label>
+                    {canUseSuggestedSlug && (
+                      <button
+                        type="button"
+                        onClick={() => setForm((prev) => ({ ...prev, storeSlug: suggestedSlug }))}
+                        className="text-[11px] font-extrabold text-primary-700 bg-primary-50 hover:bg-primary-100 border border-primary-200 px-2.5 py-1 rounded-lg transition-colors"
+                      >
+                        Ikuti Nama Toko ({suggestedSlug})
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex items-center rounded-xl shadow-sm overflow-hidden border border-gray-200 bg-gray-50 focus-within:border-primary-500 focus-within:ring-2 focus-within:ring-primary-500/20">
+                    <span className="bg-gray-100 border-r border-gray-200 text-gray-500 font-semibold text-xs sm:text-sm px-3 py-3.5 shrink-0 select-none">
+                      {liveHost}/
+                    </span>
                     <input
                       type="text"
                       required
                       value={form.storeSlug}
                       onChange={(e) => setForm({ ...form, storeSlug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') })}
-                      className="pl-[125px] block w-full sm:text-sm border-gray-200 rounded-xl focus:ring-primary-500 focus:border-primary-500 p-3.5 bg-gray-50 border outline-none font-bold text-gray-900 transition-colors"
+                      className="flex-1 min-w-0 px-3 py-3.5 text-sm bg-transparent outline-none font-bold text-gray-900"
                     />
                   </div>
-                  <p className="text-xs text-gray-500 mt-2.5 flex items-center gap-1.5 font-medium">
-                    <LinkIcon className="w-3.5 h-3.5 text-primary-500" /> URL inilah yang Anda bagikan secara luas kepada pelanggan Anda.
+                  <p className="text-xs text-gray-500 mt-2 flex items-start gap-1.5 font-medium leading-relaxed">
+                    <LinkIcon className="w-3.5 h-3.5 text-primary-500 shrink-0 mt-0.5" />
+                    <span>
+                      Link aktif:{' '}
+                      <strong className="text-gray-800 break-all">
+                        {liveOrigin}/{form.storeSlug || '...'}
+                      </strong>
+                      . Mengubah Nama Toko tidak otomatis mengganti URL ini agar QR/link lama tidak tiba-tiba mati.
+                    </span>
                   </p>
                 </div>
 
